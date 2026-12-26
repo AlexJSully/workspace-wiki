@@ -24,7 +24,7 @@ Workspace Wiki is a VS Code extension that scans your workspace for documentatio
 - **Intelligent File Exclusion:** Respects `.gitignore` patterns, including nested files and negation rules, plus configurable exclude globs to hide unwanted files.
 - **Preview & Edit:** By default, single-click opens the best surface for the file type (`workspaceWiki.defaultOpenMode: "preview"`), and double-click opens the source in the full editor.
 - **Wiki Site:** Open your docs as a documentation site in an editor tab, with a navigation tree, breadcrumbs, an "On this page" outline, and full-text search. Markdown (with Mermaid diagrams), HTML, source files, and images are rendered; the header shows your workspace name and logo. Works in VS Code for the Web too.
-- **Refresh:** Update the tree and the Wiki Site on demand with the Refresh action; it also re-scans automatically when `workspaceWiki` settings change.
+- **Refresh:** Update the tree and the Wiki Site on demand with the Refresh action; it also re-scans automatically when `workspaceWiki` settings change or a workspace folder is added or removed.
 - **Configurable:** Supported file types, excludes, open modes, and title formatting are configurable via settings.
 - **Multi-root Support:** Works with multi-root workspaces, scoping each folder's `.gitignore` rules and search depth to that folder.
 - **Privacy:** No telemetry, no cloud sync, local-only by default.

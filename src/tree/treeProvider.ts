@@ -8,12 +8,12 @@ import { WikiTreeSource } from './wikiTreeSource';
  * Supplies the Workspace Wiki view with tree items.
  *
  * Implements VS Code's `TreeDataProvider` contract over a {@link WikiTreeSource}. Each time the source's
- * tree grows, every node is reindexed by `uri.toString()` and VS Code asks for the root again; expanding
- * a folder reads from that already-built tree without touching the file system.
+ * tree is replaced, every node is reindexed by `uri.toString()` and VS Code asks for the root again;
+ * expanding a folder reads from that already-built tree without touching the file system.
  */
 export class WorkspaceWikiTreeProvider {
 	private _onDidChangeTreeData: any;
-	/** Event VS Code subscribes to; fired when the tree grows, and by `refresh()` to request a rebuild. */
+	/** Event VS Code subscribes to; fired when the tree is replaced, and by `refresh()` to request a rebuild. */
 	readonly onDidChangeTreeData: any;
 	private workspace: WorkspaceLike;
 	private TreeItem: any;

@@ -6,7 +6,7 @@ import { WorkspaceWikiTreeProvider } from '../tree/treeProvider';
 import { WikiTreeSource } from '../tree/wikiTreeSource';
 
 // The scanner and tree builder are stubbed so these cases can drive `createTreeItem` with an exact
-// node shape. Both are covered by their own suites, and treeProvider.integration.test.ts runs the
+// node shape. Both are covered by their own suites, and `createRealProvider` below runs the
 // three together unmocked, which is what catches a fixture drifting from real buildTree output.
 jest.mock('../scanner', () => ({
 	scanWorkspaceDocs: jest.fn(),
@@ -248,15 +248,6 @@ describe('WorkspaceWikiTreeProvider', () => {
 			expect(await empty.getChildren()).toEqual([]);
 
 			expect(listen).not.toHaveBeenCalled();
-		});
-
-		it('identifies an item by its URI, so an open folder stays open in the larger tree', async () => {
-			mockScanWorkspaceDocs.mockResolvedValue([]);
-			mockBuildTree.mockResolvedValue([page('a.md')] as any);
-
-			const [item] = await provider.getChildren();
-
-			expect(item.id).toBe('file:///workspace-root/a.md');
 		});
 	});
 
@@ -1005,6 +996,37 @@ describe('WorkspaceWikiTreeProvider', () => {
 
 			expect(roots[0].resourceUri.scheme).toBe('vscode-vfs');
 			expect(roots[0].command.arguments[0].scheme).toBe('vscode-vfs');
+		});
+
+		/** One page beside a folder of pages, enough of them to load in two batches. */
+		const TWO_BATCHES = [
+			'/workspace-root/notes.md',
+			...Array.from({ length: 59 }, (_, index) => `/workspace-root/docs/page-${index}.md`),
+		];
+
+		it('identifies an item by its URI, so an open folder stays open in the larger tree', async () => {
+			const provider = createRealProvider(TWO_BATCHES);
+			const ids = ['file:///workspace-root/notes.md', 'file:///workspace-root/docs'];
+
+			const early = await provider.getChildren();
+			await new Promise((resolve) => setImmediate(resolve));
+			const complete = await provider.getChildren();
+
+			expect(early.map((item: any) => item.id)).toEqual(ids);
+			expect(complete.map((item: any) => item.id)).toEqual(ids);
+		});
+
+		it('finds the documents of each batch as soon as it announces them', async () => {
+			const provider = createRealProvider(TWO_BATCHES);
+			const found: number[] = [];
+			mockEventEmitter.mock.results.at(-1).value.fire.mockImplementation(() => {
+				found.push(TWO_BATCHES.filter((path) => provider.findNodeByUri(createMockUri(path))).length);
+			});
+
+			await provider.getChildren();
+			await new Promise((resolve) => setImmediate(resolve));
+
+			expect(found).toEqual([50, 60]);
 		});
 
 		it('omits documents the workspace .gitignore excludes', async () => {

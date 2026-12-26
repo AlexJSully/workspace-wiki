@@ -5,10 +5,10 @@ import { loadPageContent } from './pageContent';
 import type { SearchResult } from './protocol';
 import { type SearchDoc, lowerCaseOf, searchDocs, toPlainText } from './searchDocs';
 
-/** The text of every wiki document, read once and kept until the file list changes. */
+/** The text of every wiki document, read by {@link setFiles} and kept until its next call. */
 export class SearchIndex {
 	/** The index of the current documents, built or being built. */
-	private docs: Promise<Map<string, SearchDoc>> | undefined;
+	private docs: Promise<Map<string, SearchDoc>> = Promise.resolve(new Map());
 	/** Whether the index is built, so a search answers at once. */
 	ready = false;
 
@@ -38,7 +38,7 @@ export class SearchIndex {
 	async update(node: TreeNode): Promise<void> {
 		const docs = await this.docs;
 		const uri = node.uri.toString();
-		if (docs?.has(uri)) {
+		if (docs.has(uri)) {
 			docs.set(uri, await this.readDoc(node));
 		}
 	}
@@ -50,8 +50,7 @@ export class SearchIndex {
 	 * @returns Ranked results
 	 */
 	async search(query: string): Promise<SearchResult[]> {
-		const docs = await this.docs;
-		return searchDocs([...(docs?.values() ?? [])], query);
+		return searchDocs([...(await this.docs).values()], query);
 	}
 
 	private async readAll(files: TreeNode[]): Promise<Map<string, SearchDoc>> {

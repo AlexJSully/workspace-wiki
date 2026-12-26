@@ -9,8 +9,9 @@ import * as vscode from 'vscode';
  *
  * Registers the Workspace Wiki view, the Wiki Site, and their commands, then wires the listeners that
  * keep both current: active-editor changes drive auto-reveal, any `workspaceWiki` setting change
- * re-syncs `openWith` and refreshes the tree and site, and a saved document re-renders in any site
- * tab showing it. Every disposable is pushed onto the context.
+ * re-syncs `openWith` and refreshes the tree and site, a workspace folder added or removed refreshes
+ * them too, and a saved document re-renders in any site tab showing it. Every disposable is
+ * pushed onto the context.
  *
  * @param context The extension context whose subscriptions receive each disposable
  */
@@ -127,10 +128,12 @@ export function activate(context: vscode.ExtensionContext) {
 		}
 	});
 
-	const refreshCommand = vscode.commands.registerCommand('workspace-wiki.refresh', () => {
+	const refresh = () => {
 		treeProvider.refresh();
 		siteManager.refresh();
-	});
+	};
+
+	const refreshCommand = vscode.commands.registerCommand('workspace-wiki.refresh', refresh);
 
 	const openSiteCommand = vscode.commands.registerCommand('workspace-wiki.openSite', () => {
 		siteManager.open();
@@ -160,10 +163,11 @@ export function activate(context: vscode.ExtensionContext) {
 		// Refresh tree and sync extensions on any workspaceWiki.* setting change
 		if (event.affectsConfiguration('workspaceWiki')) {
 			syncOpenWithToSupportedExtensions();
-			treeProvider.refresh();
-			siteManager.refresh();
+			refresh();
 		}
 	});
+
+	const foldersChangeListener = vscode.workspace.onDidChangeWorkspaceFolders(refresh);
 
 	// Reveal the currently active file when the tree becomes visible
 	const treeVisibilityListener = treeView.onDidChangeVisibility((e) => {
@@ -191,6 +195,7 @@ export function activate(context: vscode.ExtensionContext) {
 		refreshCommand,
 		editorChangeListener,
 		configurationChangeListener,
+		foldersChangeListener,
 		treeVisibilityListener,
 		initialRevealListener,
 		siteManager,

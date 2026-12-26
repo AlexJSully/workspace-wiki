@@ -1,7 +1,7 @@
 import { scanWorkspaceDocs } from '@scanner';
 import { flattenFiles } from '@site/webview/helpers';
 import type { TreeNode, WorkspaceLike } from '@types';
-import { type FrontMatterData, getFileName, isReadmeFile } from '@utils';
+import { type FrontMatterData, getFileName, getPathDepth, isReadmeFile } from '@utils';
 import * as vscode from 'vscode';
 import { buildTree } from './buildTree';
 
@@ -12,7 +12,7 @@ import { buildTree } from './buildTree';
  */
 export const INDEXED_FILES_CONTEXT = 'workspaceWiki.indexedFiles';
 
-/** Documents in the first batch; each batch after it is twice as large. */
+/** Documents in the first tree shown; each one after it holds twice as many. */
 const FIRST_BATCH = 50;
 
 /** Options for {@link loadWikiTree}. */
@@ -38,7 +38,7 @@ function inReadingOrder(uris: vscode.Uri[], target: vscode.Uri | undefined): vsc
 		if (target && folderOf(uri) === folderOf(target)) {
 			return 0;
 		}
-		const depth = uri.path.split('/').length;
+		const depth = getPathDepth(uri.path);
 		return isReadmeFile(getFileName(uri.path)) ? depth : depth + 1000;
 	};
 	const ranked = uris.map((uri) => ({ uri, rank: rank(uri) }));
@@ -84,9 +84,7 @@ export async function loadWikiTree(
 		const unread = uris.filter((uri) => !batch.has(uri));
 		const next = inReadingOrder(unread, target?.()).slice(0, size - batch.size);
 		next.forEach((uri) => batch.add(uri));
-		// Batches keep the scan's order, which decides between equal titles, so nothing swaps places later.
-		const batchUris = uris.filter((uri) => batch.has(uri));
-		onBatch?.(await buildTree(batchUris, directorySort, acronyms, uris, frontMatter));
+		onBatch?.(await buildTree([...batch], directorySort, acronyms, uris, frontMatter));
 	}
 
 	const tree = await buildTree(uris, directorySort, acronyms, uris, frontMatter);

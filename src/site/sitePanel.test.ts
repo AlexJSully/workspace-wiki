@@ -9,6 +9,32 @@ beforeEach(() => {
 	vscode.commands.getCommands.mockResolvedValue([]);
 });
 
+/** Pages enough for the tree to load in two batches, the first of them of 50. */
+const PAGES = Array.from({ length: 60 }, (_, index) => `page-${index}.md`);
+
+/**
+ * Lets the first batch of a load be read and holds the rest, so a test can look at a partial tree.
+ *
+ * @returns Releases the held reads
+ */
+function holdSecondBatch(): () => void {
+	const { fs } = vscode.workspace;
+	let release = () => {};
+	const held = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	let reads = 0;
+	const readFile = async (uri: unknown) => {
+		reads++;
+		if (reads > 50) {
+			await held;
+		}
+		return fs.readFile(uri);
+	};
+	jest.replaceProperty(vscode.workspace, 'fs', { ...fs, readFile });
+	return release;
+}
+
 describe('WikiSiteManager.open', () => {
 	it('opens a scripted webview limited to the bundle, the media folder, and the workspace', () => {
 		const { manager } = createSiteManager();
@@ -84,6 +110,19 @@ describe('WikiSiteManager tree', () => {
 		panelAt(2).receive({ type: 'search', query: 'scanner' });
 		await settle();
 		expect(sent(panelAt(2), 'searchResults')[0].results.map(({ uri }) => uri)).toEqual([GUIDE]);
+	});
+
+	it('keeps searching in a tab after another one closes', async () => {
+		const { manager } = createSiteManager();
+		manager.open();
+		manager.open(undefined, { newTab: true });
+		await settle();
+
+		panelAt(1).dispose();
+		panelAt(0).receive({ type: 'search', query: 'scanner' });
+		await settle();
+
+		expect(sent(panelAt(0), 'searchResults')[0].results.map(({ uri }) => uri)).toEqual([GUIDE]);
 	});
 
 	it('shares its scan with whatever else uses the source', async () => {
@@ -261,6 +300,51 @@ describe('WikiSiteManager while the tree loads', () => {
 		expect(sent(panelAt(), 'page')).toHaveLength(1);
 		expect(sent(panelAt(), 'pageError').map(({ uri }) => uri)).toEqual([PRIVATE]);
 		expect(sent(panelAt(), 'tree').at(-1)).toMatchObject({ complete: true, tree: [{ uri: README }, {}] });
+	});
+
+	it('shows a page named for a tab already open without waiting for the tree', async () => {
+		const { manager, workspace } = createSiteManager();
+		const release = holdSearches(workspace);
+		manager.open();
+
+		manager.open(createMockUri('/workspace-root/docs/guide.md'));
+		panelAt().receive({ type: 'navigate', uri: GUIDE });
+		await settle();
+
+		expect(sent(panelAt(), 'page').map(({ page }) => page.uri)).toEqual([GUIDE]);
+		release();
+	});
+
+	it('serves the pages already loaded, and the links between them, before the rest', async () => {
+		const [first, second] = PAGES.map((page) => `file:///workspace-root/${page}`);
+		const { manager, contents } = createSiteManager({}, PAGES);
+		contents[first] = '# First';
+		const release = holdSecondBatch();
+		manager.open();
+		await settle();
+
+		panelAt().receive({ type: 'navigate', uri: first });
+		panelAt().receive({ type: 'openLink', href: 'page-1.md', fromUri: first, newTab: false });
+		await settle();
+
+		expect(sent(panelAt(), 'tree').map(({ complete }) => complete)).toEqual([false]);
+		expect(sent(panelAt(), 'page').map(({ page }) => page.uri)).toEqual([first]);
+		expect(sent(panelAt(), 'goto').map(({ uri }) => uri)).toEqual([second]);
+		release();
+	});
+
+	it('sends each part of the tree to every tab', async () => {
+		const { manager } = createSiteManager({}, PAGES);
+		manager.open();
+		manager.open(undefined, { newTab: true });
+		await settle();
+
+		for (const panel of [panelAt(0), panelAt(1)]) {
+			expect(sent(panel, 'tree').map(({ tree, complete }) => [tree.length, complete])).toEqual([
+				[50, false],
+				[60, true],
+			]);
+		}
 	});
 
 	it('keeps serving a file a command named that is not in the wiki, until a refresh', async () => {
@@ -582,14 +666,15 @@ describe('WikiSiteManager.handleSave and refresh', () => {
 		const { manager, workspace } = createSiteManager();
 		const findFiles = jest.spyOn(workspace, 'findFiles');
 		manager.open();
-		panelAt().receive({ type: 'ready' });
+		manager.open(undefined, { newTab: true });
 		await settle();
 		const scansBefore = findFiles.mock.calls.length;
 
 		manager.refresh();
 		await settle();
 
-		expect(sent(panelAt(), 'init')).toHaveLength(2);
+		expect(sent(panelAt(0), 'init')).toHaveLength(1);
+		expect(sent(panelAt(1), 'init')).toHaveLength(1);
 		expect(findFiles.mock.calls.length).toBeGreaterThan(scansBefore);
 	});
 

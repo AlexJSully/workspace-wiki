@@ -102,7 +102,7 @@ export interface SearchResult {
 
 /**
  * Messages the host sends to the webview. `init` carries the part of the tree loaded so far, and each
- * `tree` replaces it with a larger one until `complete`. Until then, `home` names the page the home route
+ * `tree` replaces it until one is `complete`. Until then, `home` names the page the home route
  * shows. A `goto` answering a link carries the page the link was on.
  */
 export type HostToView =

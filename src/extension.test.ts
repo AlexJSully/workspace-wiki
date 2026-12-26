@@ -370,6 +370,17 @@ describe('extension', () => {
 			expect(managers).toHaveLength(1);
 		});
 
+		it('gives the site the tree source the sidebar uses', async () => {
+			const { WorkspaceWikiTreeProvider } = require('./tree/treeProvider');
+			const { managers } = activateSite();
+			const source: WikiTreeSource = WorkspaceWikiTreeProvider.mock.calls[0][4];
+			const load = jest.spyOn(source, 'load').mockResolvedValue([]);
+
+			await managers[0].getTree();
+
+			expect(load).toHaveBeenCalledTimes(1);
+		});
+
 		it('opens the site home page', () => {
 			const { open, handler } = activateSite();
 
@@ -409,6 +420,14 @@ describe('extension', () => {
 			expect(refresh).not.toHaveBeenCalled();
 
 			onChange({ affectsConfiguration: (section: string) => section === 'workspaceWiki' });
+			expect(refresh).toHaveBeenCalledTimes(1);
+		});
+
+		it('refreshes the site when a workspace folder is added or removed', () => {
+			const { vscode, refresh } = activateSite();
+
+			vscode.workspace.onDidChangeWorkspaceFolders.mock.calls[0][0]();
+
 			expect(refresh).toHaveBeenCalledTimes(1);
 		});
 

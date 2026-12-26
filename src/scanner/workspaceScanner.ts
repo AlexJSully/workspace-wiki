@@ -98,9 +98,9 @@ export function buildPatterns(supportedExtensions: string[], includeGlobs: strin
  *
  * Searches the configured `supportedExtensions`, the `includeGlobs` patterns, plus extensionless
  * `README` when Markdown is enabled, then drops anything excluded by `excludeGlobs`, a `.gitignore`,
- * a dot-prefixed path segment, or `maxSearchDepth`. `showIgnoredFiles` and `showHiddenFiles` disable
- * those filters. Every match passes through the same filters, so an include pattern widens what is
- * searched for without escaping what is filtered out.
+ * a dot-prefixed path segment, or `maxSearchDepth`. `showIgnoredFiles` disables the
+ * first two filters and `showHiddenFiles` the third. Every match passes through the same filters, so an
+ * include pattern widens what is searched for without escaping what is filtered out.
  *
  * @param workspace The workspace abstraction providing `findFiles`, `workspaceFolders`, `asRelativePath`, `fs`, and optional `getConfiguration`
  * @returns Promise resolving to the matching file URIs, in pattern order and deduplicated by `uri.toString()`

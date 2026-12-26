@@ -7,7 +7,7 @@ import { loadWikiTree } from './loadWikiTree';
 export class WikiTreeSource {
 	/** The page being opened, whose folder is loaded before the others. */
 	target: vscode.Uri | undefined;
-	/** The tree's roots as loaded so far. A refresh keeps the old ones until as many are loaded again. */
+	/** The tree's roots as loaded so far. A refresh keeps the old ones until as many, or all, are loaded again. */
 	tree: TreeNode[] = [];
 	/** The documents the current load has reached, by `uri.toString()`. */
 	files: ReadonlyMap<string, TreeNode> = new Map();

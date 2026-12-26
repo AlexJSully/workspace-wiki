@@ -95,7 +95,8 @@ function withoutEmptyFolders(nodes: TreeNode[]): TreeNode[] {
  * @param acronyms Acronyms to preserve when normalizing titles; defaults to none
  * @param allUris Every file of the finished tree when `uris` is only part of it, so each file and
  * folder has the same place in both; defaults to `uris`
- * @param frontMatterCache Front matter already read, by `uri.toString()`; what is read is added to it
+ * @param frontMatterCache Front matter already read, by `uri.toString()`; what is read is added to it. It
+ * must hold only files in `uris`, since each file it holds is placed in the tree
  * @returns Promise resolving to the root-level tree nodes
  */
 export async function buildTree(
@@ -113,11 +114,11 @@ export async function buildTree(
 	const folders = new Map<string, TreeNode>();
 
 	// Extract front matter for several files in parallel for better performance
-	const frontMatters = await mapConcurrently(uris, async (uri) => {
+	await mapConcurrently(uris, async (uri) => {
 		const key = uri.toString();
-		const frontMatter = frontMatterCache.get(key) ?? (await extractFrontMatter(uri));
-		frontMatterCache.set(key, frontMatter);
-		return frontMatter;
+		if (!frontMatterCache.has(key)) {
+			frontMatterCache.set(key, await extractFrontMatter(uri));
+		}
 	});
 
 	// Find common base path (directories only, not including filenames)
@@ -140,7 +141,6 @@ export async function buildTree(
 
 	// First pass: collect all files and create folder structure. Folders follow `allUris`, since the
 	// order they are met in decides between equal titles.
-	const loaded = new Map(uris.map((uri, index) => [uri.toString(), frontMatters[index]]));
 	for (const originalUri of allUris) {
 		const pathParts = originalUri.path.split('/').filter((part: string) => part);
 
@@ -190,7 +190,7 @@ export async function buildTree(
 		}
 
 		// Use pre-extracted front matter data (extracted in parallel before the loop)
-		const frontMatter = loaded.get(originalUri.toString());
+		const frontMatter = frontMatterCache.get(originalUri.toString());
 		if (!frontMatter) {
 			continue;
 		}

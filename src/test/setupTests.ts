@@ -14,6 +14,28 @@ jest.mock(
 		 */
 		const createMockWebviewPanel = (viewType: string, title: string) => {
 			const disposeListeners: (() => void)[] = [];
+			let disposed = false;
+			const webview = {
+				html: '',
+				cspSource: 'vscode-webview://test',
+				asWebviewUri: jest.fn((uri: any) =>
+					URI.from({
+						scheme: 'https',
+						authority: 'file+.vscode-resource.vscode-cdn.net',
+						path: uri.path,
+					}),
+				),
+				postMessage: jest.fn(async (message: unknown) => {
+					if (!disposed) {
+						panel.posted.push(message);
+					}
+					return !disposed;
+				}),
+				onDidReceiveMessage: jest.fn((listener: (message: unknown) => unknown) => {
+					panel.receive = listener;
+					return { dispose: jest.fn() };
+				}),
+			};
 			const panel: any = {
 				viewType,
 				title,
@@ -21,31 +43,22 @@ jest.mock(
 				visible: true,
 				posted: [] as unknown[],
 				receive: (_message: unknown) => undefined,
-				webview: {
-					html: '',
-					cspSource: 'vscode-webview://test',
-					asWebviewUri: jest.fn((uri: any) =>
-						URI.from({
-							scheme: 'https',
-							authority: 'file+.vscode-resource.vscode-cdn.net',
-							path: uri.path,
-						}),
-					),
-					postMessage: jest.fn(async (message: unknown) => {
-						panel.posted.push(message);
-						return true;
-					}),
-					onDidReceiveMessage: jest.fn((listener: (message: unknown) => unknown) => {
-						panel.receive = listener;
-						return { dispose: jest.fn() };
-					}),
+				// VS Code throws here once the panel is closed, while the webview itself only drops messages.
+				get webview() {
+					if (disposed) {
+						throw new Error('Webview is disposed');
+					}
+					return webview;
 				},
 				reveal: jest.fn(),
 				onDidDispose: jest.fn((listener: () => void) => {
 					disposeListeners.push(listener);
 					return { dispose: jest.fn() };
 				}),
-				dispose: jest.fn(() => disposeListeners.forEach((listener) => listener())),
+				dispose: jest.fn(() => {
+					disposed = true;
+					disposeListeners.forEach((listener) => listener());
+				}),
 			};
 			return panel;
 		};
@@ -86,6 +99,7 @@ jest.mock(
 				}),
 				getWorkspaceFolder: jest.fn(() => undefined),
 				onDidChangeConfiguration: jest.fn().mockReturnValue({ dispose: jest.fn() }),
+				onDidChangeWorkspaceFolders: jest.fn().mockReturnValue({ dispose: jest.fn() }),
 				onDidSaveTextDocument: jest.fn().mockReturnValue({ dispose: jest.fn() }),
 				name: 'workspace-root',
 			},

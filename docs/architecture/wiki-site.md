@@ -38,7 +38,7 @@ The tree comes from the [`WikiTreeSource`](../../src/tree/wikiTreeSource.ts) the
 
 The Explorer and editor-tab entries show only for wiki files. The most recently started [`loadWikiTree`](../../src/tree/loadWikiTree.ts) run sets the `workspaceWiki.indexedFiles` context key to an object keyed by every file's `uri.toString()`, and the menus' `when` clauses test `resource in workspaceWiki.indexedFiles`. Until the first scan sets that key, the entries show for every Markdown file. A file inside a workspace folder but outside the wiki opens as a page when the command runs while the tree loads, and to the site's "This page is not part of the wiki." message afterwards.
 
-The key changes only on a rescan: **Refresh** or a `workspaceWiki` setting change. A file created since the last scan gets the entries, and a place in the site, after **Refresh**.
+The key changes only on a rescan: **Refresh**, a `workspaceWiki` setting change, or a workspace folder being added or removed. A file created since the last scan gets the entries, and a place in the site, after **Refresh**.
 
 A second open reveals the existing tab. A new tab opens only on request, from a middle click or the right-click menu.
 
@@ -154,13 +154,13 @@ Page content comes from the workspace and is not trusted, so the webview is trea
 - Markdown and HTML pass through DOMPurify, which removes scripts, event handlers, and `javascript:` URLs; `<style>`, `<form>`, `<iframe>`, `<object>`, `<embed>`, `<base>`, `<meta>`, and `<link>` are removed as well. Every `data-*` attribute a document writes is removed, so a page cannot set the `data-vscode-context` a right-click command acts on or the `data-uri` a click follows.
 - Mermaid runs with `securityLevel: 'strict'`.
 - The host type-checks every webview message with `parseViewMessage` and every right-click context with `parseSiteContext`, both in [`messages.ts`](../../src/site/messages.ts).
-- [`WikiSiteManager`](../../src/site/sitePanel.ts) serves two kinds of page: those in the wiki tree, and those inside a workspace folder that a command or the README lookup opened while the tree was loading, until a refresh has reloaded the tree. A URI the webview names is never added to them.
+- [`WikiSiteManager`](../../src/site/sitePanel.ts) serves two kinds of page: those in the wiki tree, and those inside a workspace folder that a command or the README lookup opened while the tree was loading, until a refresh has reloaded the tree. A URI the webview names is added to them only when it is already in the part of the tree loaded so far.
 - Links are followed only from a served page, and right-clicks on a page act only on a served page. A link to any other file opens only when the file is inside a workspace folder after `.` and `..` segments resolve.
 - External links open only for `http`, `https`, `mailto`, `tel`, and `ftp`.
 
 ## Keeping current
 
-- A `workspaceWiki` setting change or the **Refresh** command calls `WikiSiteManager.refresh`, which reloads the tree, logo, and settings into every tab.
+- A `workspaceWiki` setting change, a workspace folder being added or removed, or the **Refresh** command calls `WikiSiteManager.refresh`, which reloads the tree, logo, and settings into every tab.
 - Saving a document re-reads its search text and re-renders it in any tab showing it.
 - A tab's history and expanded folders are saved with the webview's `setState`, so a tab moved to the background and back returns to the same page. At most 50 routes are saved, always including the current one.
 

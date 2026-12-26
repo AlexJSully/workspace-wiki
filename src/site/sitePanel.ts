@@ -81,7 +81,7 @@ export class WikiSiteManager implements vscode.Disposable {
 	/**
 	 * Opens the site, or reveals the tab already open.
 	 *
-	 * @param target A page to show; the home page when omitted
+	 * @param target A page to show; when omitted, a new tab shows the home page and an open one stays as it is
 	 * @param options Whether to open another tab, and in which editor group
 	 * @returns The tab showing the site
 	 */
@@ -134,8 +134,8 @@ export class WikiSiteManager implements vscode.Disposable {
 	}
 
 	/**
-	 * Drops the cached tree, logo, and search text, then re-sends every tab its site once the tree is
-	 * loaded again, so it shows the current documents and settings. Of several refreshes during one
+	 * Loads the tree, logo, and search text again, and re-sends every tab its site once the tree is
+	 * loaded, so it shows the current documents and settings. Of several refreshes during one
 	 * load, only the newest re-sends or reports a failure.
 	 */
 	refresh(): void {
@@ -202,7 +202,7 @@ export class WikiSiteManager implements vscode.Disposable {
 	 * extension itself opened it.
 	 *
 	 * @param uri `uri.toString()` of the page
-	 * @returns The page's node, or undefined when it is not in the wiki
+	 * @returns The page's node, or undefined when it is neither
 	 */
 	async findDoc(uri: string): Promise<TreeNode | undefined> {
 		const known = this.source.files.get(uri);
@@ -281,7 +281,7 @@ export class WikiSiteManager implements vscode.Disposable {
 				}
 				return;
 			case 'file':
-				// The reader may have moved on while the tree loaded, and a file takes the focus.
+				// The reader may have moved on or closed the tab while the tree loaded, and a file takes the focus.
 				if (tab.currentUri === fromUri) {
 					await vscode.commands.executeCommand('vscode.open', target.uri);
 				}
@@ -409,9 +409,10 @@ export class WikiSiteManager implements vscode.Disposable {
 		return target.kind === 'file' && !this.workspaceFolderOf(target.uri) ? undefined : target;
 	}
 
-	/** Forgets a closed tab, and with the last one the search text it was holding. */
+	/** Forgets a closed tab and the page it was on, and with the last one the search text it was holding. */
 	private closeTab(tab: WikiSiteTab): void {
 		this.tabs.delete(tab);
+		tab.currentUri = undefined;
 		if (this.tabs.size === 0) {
 			void this.searchIndex.setFiles([]);
 		}

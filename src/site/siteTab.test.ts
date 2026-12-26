@@ -1,5 +1,5 @@
 import type { HostToView } from '@site/protocol';
-import { createMockUri, setMockExtensions } from '../test/mocks';
+import { createMockUri, holdSearches, setMockExtensions } from '../test/mocks';
 import { GUIDE, README, createSiteManager, panelAt, sent, settle } from '../test/site';
 
 const vscode = require('vscode');
@@ -276,6 +276,45 @@ describe('WikiSiteTab messages', () => {
 		const [results] = sent(panelAt(), 'searchResults');
 		expect(results.query).toBe('scanner');
 		expect(results.results.map((result) => result.uri)).toEqual([GUIDE]);
+	});
+
+	test.each([
+		{ description: 'its site', message: { type: 'ready' } },
+		{ description: 'a page', message: { type: 'navigate', uri: GUIDE } },
+		{ description: 'a search', message: { type: 'search', query: 'scanner' } },
+	])('says nothing when the tab is closed while $description waits', async ({ message }) => {
+		const { manager, workspace } = createSiteManager();
+		const release = holdSearches(workspace);
+		// A held folder listing keeps `ready` waiting, as the held searches do the others.
+		const { readDirectory } = workspace.fs;
+		jest.spyOn(workspace.fs, 'readDirectory').mockImplementation(async (uri) => {
+			await workspace.findFiles('**/*.md');
+			return readDirectory(uri);
+		});
+		manager.open();
+		panelAt().receive(message);
+		await settle();
+
+		panelAt().dispose();
+		release();
+		await settle();
+
+		expect(vscode.window.showErrorMessage).not.toHaveBeenCalled();
+	});
+
+	it('does not open a linked file once the tab is closed', async () => {
+		const { manager, workspace } = createSiteManager();
+		const release = holdSearches(workspace);
+		manager.open(createMockUri('/workspace-root/README.md'));
+		panelAt().receive({ type: 'navigate', uri: README });
+		panelAt().receive({ type: 'openLink', href: 'src/index.ts', fromUri: README, newTab: false });
+		await settle();
+
+		panelAt().dispose();
+		release();
+		await settle();
+
+		expect(vscode.commands.executeCommand).not.toHaveBeenCalledWith('vscode.open', expect.anything());
 	});
 
 	it('ignores messages that do not match the protocol', async () => {

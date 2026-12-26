@@ -161,21 +161,20 @@ describe('SearchIndex', () => {
 	it('discards a build that a new file list overtook', async () => {
 		let release: () => void = () => undefined;
 		const gate = new Promise<void>((resolve) => (release = resolve));
-		const files = { '/workspace-root/a.md': 'stale' };
 		const readFile = jest.fn(async (uri: { path: string }) => {
-			await gate;
-			return new TextEncoder().encode(files[uri.path as keyof typeof files]);
+			if (uri.path.endsWith('/old.md')) {
+				await gate;
+			}
+			return new TextEncoder().encode('shared term');
 		});
 		const index = new SearchIndex(readFile);
-		index.setFiles([node('a.md', 'A')]);
 
-		const first = index.search('stale');
-		index.setFiles([node('a.md', 'A')]);
-		files['/workspace-root/a.md'] = 'current';
+		const older = index.setFiles([node('old.md', 'Old')]);
+		await index.setFiles([node('new.md', 'New')]);
 		release();
-		await first;
+		await older;
 
-		expect((await index.search('current')).map((result) => result.title)).toEqual(['A']);
+		expect((await index.search('shared')).map((result) => result.title)).toEqual(['New']);
 	});
 
 	it('returns results in tree order however the reads interleave', async () => {

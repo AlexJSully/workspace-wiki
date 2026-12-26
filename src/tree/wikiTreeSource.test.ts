@@ -153,6 +153,18 @@ describe('WikiTreeSource', () => {
 		expect(sizes).toEqual([PATHS.length]);
 	});
 
+	it('drops deleted documents on a refresh', async () => {
+		const paths = [...PATHS];
+		const source = new WikiTreeSource(createWorkspace(paths));
+		await source.load();
+
+		paths.splice(60);
+		source.refresh();
+		await source.load();
+
+		expect(flattenFiles(source.tree)).toHaveLength(60);
+	});
+
 	it('gives the callers of a load that a refresh replaced the newer tree, even if it failed', async () => {
 		const workspace = createWorkspace(PATHS);
 		const findFiles = jest.spyOn(workspace, 'findFiles').mockRejectedValue(new Error('search service stopped'));
