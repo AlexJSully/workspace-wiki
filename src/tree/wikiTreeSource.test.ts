@@ -80,6 +80,23 @@ describe('WikiTreeSource', () => {
 		);
 	});
 
+	it('adds the folder of a target named between batches to the next batch, and keeps what is loaded', async () => {
+		const source = new WikiTreeSource(createWorkspace(PATHS));
+		source.target = createMockUri('/workspace-root/packages/p39/docs/page-39.md');
+		const late = createMockUri('/workspace-root/packages/p38/docs/page-198.md');
+		const batches: string[][] = [];
+		source.onDidChange(() => {
+			batches.push([...source.files.keys()]);
+			source.target = late;
+		});
+
+		await source.load();
+
+		expect(batches[0]).not.toContain(late.toString());
+		expect(batches[1]).toHaveLength(100);
+		expect(batches[1]).toEqual(expect.arrayContaining([late.toString(), ...batches[0]]));
+	});
+
 	it('drops the batches of a load that a refresh replaced, and gives its callers the newer tree', async () => {
 		const paths = ['/workspace-root/old.md'];
 		const workspace = createWorkspace(paths);

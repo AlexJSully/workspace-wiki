@@ -132,8 +132,10 @@ describe('WikiSiteManager while the tree loads', () => {
 	const PRIVATE = 'file:///workspace-root/src/notes.md';
 
 	it('opens on the README at the top of the workspace', async () => {
-		const { manager, workspace } = createSiteManager();
+		const { workspace } = createSiteManager();
 		holdSearches(workspace);
+		const log = jest.fn();
+		const manager = new WikiSiteManager(EXTENSION, workspace, undefined, log);
 		manager.open();
 
 		panelAt().receive({ type: 'ready' });
@@ -145,6 +147,7 @@ describe('WikiSiteManager while the tree loads', () => {
 		await settle();
 
 		expect(sent(panelAt(), 'page')[0].page).toMatchObject({ uri: README, path: 'README.md' });
+		expect(log.mock.calls).toEqual([[expect.stringMatching(/^Sent the first page after \d+ ms\.$/)]]);
 	});
 
 	test.each([
@@ -316,6 +319,35 @@ describe('WikiSiteManager while the tree loads', () => {
 			'Read 2 documents for search in N ms.',
 			'Sent the first page after N ms.',
 		]);
+	});
+
+	test.each([
+		{
+			description: 'logs the time to the home page',
+			files: ['README.md', 'docs/guide.md'],
+			uri: README,
+			logged: 1,
+		},
+		{
+			description: 'logs no time for a page picked from the landing page',
+			files: ['docs/guide.md'],
+			uri: GUIDE,
+			logged: 0,
+		},
+	])('$description of a site opened on a loaded tree', async ({ files, uri, logged }) => {
+		const { workspace } = createSiteManager({}, files);
+		const log = jest.fn();
+		const manager = new WikiSiteManager(EXTENSION, workspace, undefined, log);
+		await manager.getTree();
+		manager.open();
+		panelAt().receive({ type: 'ready' });
+		await settle();
+
+		panelAt().receive({ type: 'navigate', uri });
+		await settle();
+
+		expect(sent(panelAt(), 'page')).toHaveLength(1);
+		expect(log.mock.calls.filter(([message]) => message.startsWith('Sent the first page'))).toHaveLength(logged);
 	});
 
 	it('refuses a file outside the wiki opened once the tree is known', async () => {
@@ -534,6 +566,57 @@ describe('WikiSiteManager.handleSave and refresh', () => {
 
 		expect(sent(panelAt(), 'init')).toHaveLength(2);
 		expect(findFiles.mock.calls.length).toBeGreaterThan(scansBefore);
+	});
+
+	test.each([
+		{ description: 're-sends every tab its site', fails: false, inits: 1, messages: [] },
+		{
+			description: 'reports a failure',
+			fails: true,
+			inits: 0,
+			messages: [['Workspace Wiki could not load the wiki: search service stopped']],
+		},
+	])('$description once after several refreshes in one load', async ({ fails, inits, messages }) => {
+		const { manager, workspace } = createSiteManager();
+		await manager.getTree();
+		manager.open();
+		if (fails) {
+			jest.spyOn(workspace, 'findFiles').mockRejectedValue(new Error('search service stopped'));
+		}
+
+		manager.refresh();
+		manager.refresh();
+		manager.refresh();
+		await settle();
+
+		expect(sent(panelAt(), 'init')).toHaveLength(inits);
+		expect(vscode.window.showErrorMessage.mock.calls).toEqual(messages);
+	});
+
+	it('says why a page saved or asked for, or a search, has no answer after a refresh that failed', async () => {
+		const { manager, workspace } = createSiteManager();
+		await manager.getTree();
+		manager.open();
+		panelAt().receive({ type: 'navigate', uri: GUIDE });
+		await settle();
+		jest.spyOn(workspace, 'findFiles').mockRejectedValue(new Error('search service stopped'));
+		manager.refresh();
+		await settle();
+		vscode.window.showErrorMessage.mockClear();
+
+		await manager.handleSave(createMockUri('/workspace-root/docs/guide.md'));
+		panelAt().receive({ type: 'navigate', uri: README });
+		panelAt().receive({ type: 'search', query: 'scanner' });
+		await settle();
+
+		const message = 'Could not read this file: search service stopped';
+		expect(sent(panelAt(), 'pageError')).toEqual([
+			{ type: 'pageError', uri: GUIDE, message },
+			{ type: 'pageError', uri: README, message },
+		]);
+		expect(vscode.window.showErrorMessage.mock.calls).toEqual([
+			['Workspace Wiki could not complete that action: search service stopped'],
+		]);
 	});
 });
 

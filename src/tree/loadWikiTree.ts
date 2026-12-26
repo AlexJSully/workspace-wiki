@@ -17,7 +17,7 @@ const FIRST_BATCH = 50;
 
 /** Options for {@link loadWikiTree}. */
 export interface LoadWikiTreeOptions {
-	/** The page being opened, whose folder is read first; asked for once the scan ends. */
+	/** The page being opened, whose folder is read next; asked for before each batch. */
 	target?: () => vscode.Uri | undefined;
 	/** Called with a larger part of the tree each time, before the load is complete. */
 	onBatch?: (tree: TreeNode[]) => void;
@@ -79,10 +79,12 @@ export async function loadWikiTree(
 	}
 
 	const frontMatter = new Map<string, FrontMatterData>();
-	const ordered = inReadingOrder(uris, target?.());
-	for (let size = FIRST_BATCH; size < ordered.length; size *= 2) {
+	const batch = new Set<vscode.Uri>();
+	for (let size = FIRST_BATCH; size < uris.length; size *= 2) {
+		const unread = uris.filter((uri) => !batch.has(uri));
+		const next = inReadingOrder(unread, target?.()).slice(0, size - batch.size);
+		next.forEach((uri) => batch.add(uri));
 		// Batches keep the scan's order, which decides between equal titles, so nothing swaps places later.
-		const batch = new Set(ordered.slice(0, size));
 		const batchUris = uris.filter((uri) => batch.has(uri));
 		onBatch?.(await buildTree(batchUris, directorySort, acronyms, uris, frontMatter));
 	}

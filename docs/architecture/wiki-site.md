@@ -48,12 +48,14 @@ The page shows first, and the navigation fills in around it.
 
 1. The tab opens on the file the command named. With no file named, a single-folder workspace with one top-level README shows it as the home page, unless its extension is not in `supportedExtensions` or `excludeGlobs` matches it. Any other home page waits for the tree. A README that `.gitignore` excludes shows only until the tree is complete.
 2. `WikiTreeSource` scans the workspace once for the sidebar and every site tab. The navigation shows "Loading pages…" until the tree is complete.
-3. [`loadWikiTree`](../../src/tree/loadWikiTree.ts) reads front matter sixteen files at a time: the open page's folder, then READMEs, then the rest from the shallowest folder down. It publishes the tree after 50 documents, then each time that number doubles. Documents never change order between batches, and the navigation keeps the current page, focus, and scroll position.
+3. [`loadWikiTree`](../../src/tree/loadWikiTree.ts) reads front matter sixteen files at a time: the folder of the page being opened, then READMEs, then the rest from the shallowest folder down. It publishes the tree after 50 documents, then each time that number doubles. A page opened between batches has its folder in the next one. Documents never change order between batches, and the navigation keeps the current page, focus, and scroll position.
 4. When the tree is complete, the search index is built. A search made earlier says the index is still being built, then shows its results.
 
-The tree stays loaded after the last tab closes, so opening the site again does not scan. A refresh during a load drops the older load's batches. An open page stays as it is during a refresh, and is rendered again once the new tree is complete. A load that fails shows an error message, and the next request for the tree scans again.
+The tree stays loaded after the last tab closes, so opening the site again does not scan. A refresh during a load drops the older load's batches. An open page stays as it is during a refresh, and is rendered again once the new tree is complete. After several refreshes in one load, the page is rendered again once.
 
-The **Workspace Wiki** output channel records the time taken to send the first page, find the documents, load the tree, and read the documents for search.
+A load that fails shows an error message, and the next request for the tree scans again. A page requested or saved while the tree cannot load shows the reason in its place.
+
+The **Workspace Wiki** output channel records the time taken to send the page a tab opens on, find the documents, load the tree, and read the documents for search.
 
 Times on a generated monorepo of 50,000 files and 2,000 documents (Apple M5 Pro, VS Code 1.151.1, median of fourteen runs), against scanning and building the tree in a single pass before showing anything:
 

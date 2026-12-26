@@ -16,7 +16,7 @@ import {
 	type SiteTheme,
 } from './protocol';
 import { SearchIndex } from './search';
-import { WikiSiteTab } from './siteTab';
+import { WikiSiteTab, showFailure } from './siteTab';
 
 /** Themes the `workspaceWiki.site.theme` setting accepts. */
 const SITE_THEMES: readonly SiteTheme[] = ['vscode', 'paper', 'slate', 'lagoon'];
@@ -42,17 +42,6 @@ export interface OpenSiteOptions {
 }
 
 /**
- * Tells the user about a failure the site cannot recover from by itself.
- *
- * @param action What failed, to follow "Workspace Wiki could not"
- * @param error What was thrown
- */
-function showFailure(action: string, error: unknown): void {
-	const reason = error instanceof Error ? error.message : String(error);
-	void vscode.window.showErrorMessage(`Workspace Wiki could not ${action}: ${reason}`);
-}
-
-/**
  * Owns every Wiki Site tab: the shared tree, the search index, and the site settings they render.
  *
  * The tree comes from the same {@link WikiTreeSource} the sidebar uses, so the site always shows the
@@ -67,6 +56,8 @@ export class WikiSiteManager implements vscode.Disposable {
 	/** Pages the extension itself opened while the tree loaded, by `uri.toString()`; served until the tree is reloaded. */
 	private readonly opened = new Set<string>();
 	private branding: Promise<SiteBranding> | undefined;
+	/** The load the newest {@link refresh} started. */
+	private refreshing: Promise<TreeNode[]> | undefined;
 	private logo: vscode.Uri | undefined;
 	private readonly searchIndex: SearchIndex;
 	private readonly sourceListener: vscode.Disposable;
@@ -144,7 +135,8 @@ export class WikiSiteManager implements vscode.Disposable {
 
 	/**
 	 * Drops the cached tree, logo, and search text, then re-sends every tab its site once the tree is
-	 * loaded again, so it shows the current documents and settings.
+	 * loaded again, so it shows the current documents and settings. Of several refreshes during one
+	 * load, only the newest re-sends or reports a failure.
 	 */
 	refresh(): void {
 		this.source.refresh();
@@ -155,12 +147,21 @@ export class WikiSiteManager implements vscode.Disposable {
 		}
 		const opened = [...this.opened];
 		this.tabs.forEach((tab) => void this.applyBranding(tab));
-		this.getTree().then(
+		const refreshing = this.getTree();
+		this.refreshing = refreshing;
+		refreshing.then(
 			() => {
+				if (this.refreshing !== refreshing) {
+					return;
+				}
 				opened.forEach((uri) => this.opened.delete(uri));
 				this.tabs.forEach((tab) => void tab.sendInit());
 			},
-			(error) => showFailure('load the wiki', error),
+			(error) => {
+				if (this.refreshing === refreshing) {
+					showFailure('load the wiki', error);
+				}
+			},
 		);
 	}
 
