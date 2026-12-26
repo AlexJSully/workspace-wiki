@@ -1,3 +1,3 @@
 export { buildIgnoreIndex } from './gitignore';
 export type { IgnoreIndex } from './gitignore';
-export { readSettings, scanWorkspaceDocs } from './workspaceScanner';
+export { buildPatterns, readSettings, scanWorkspaceDocs } from './workspaceScanner';

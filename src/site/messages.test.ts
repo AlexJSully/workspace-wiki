@@ -10,6 +10,7 @@ describe('parseViewMessage', () => {
 		{ raw: { type: 'navigate', uri: GUIDE, fragment: 'usage' }, valid: true },
 		{ raw: { type: 'navigate', uri: GUIDE, fragment: 3 }, valid: false },
 		{ raw: { type: 'navigate' }, valid: false },
+		{ raw: { type: 'landing' }, valid: true },
 		{ raw: { type: 'title', title: 'x' }, valid: true },
 		{ raw: { type: 'title', title: 1 }, valid: false },
 		{ raw: { type: 'openLink', href: 'a.md', fromUri: GUIDE, newTab: false }, valid: true },

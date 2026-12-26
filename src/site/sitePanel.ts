@@ -1,8 +1,8 @@
-import { readSettings } from '@scanner';
+import { buildPatterns, readSettings } from '@scanner';
 import { buildTree } from '@tree/buildTree';
 import { WikiTreeSource } from '@tree/wikiTreeSource';
 import type { TreeNode, WorkspaceLike } from '@types';
-import { getFileExtension, getFileName, isReadmeFile, matchesGlobPattern, resolveSettingPath } from '@utils';
+import { getFileName, isReadmeFile, matchesGlobPattern, resolveSettingPath } from '@utils';
 import * as vscode from 'vscode';
 import { type SiteBranding, findSiteBranding } from './branding';
 import { type LinkTarget, containingFolder, resolveDocLink } from './links';
@@ -282,7 +282,7 @@ export class WikiSiteManager implements vscode.Disposable {
 				return;
 			case 'file':
 				// The reader may have moved on while the tree loaded, and a file takes the focus.
-				if (tab.currentUri === undefined || tab.currentUri === fromUri) {
+				if (tab.currentUri === fromUri) {
 					await vscode.commands.executeCommand('vscode.open', target.uri);
 				}
 				return;
@@ -428,7 +428,7 @@ export class WikiSiteManager implements vscode.Disposable {
 		if (this.source.complete || !root || others.length > 0) {
 			return undefined;
 		}
-		const { supportedExtensions, excludeGlobs, showIgnoredFiles } = readSettings(this.workspace);
+		const { supportedExtensions, includeGlobs, excludeGlobs, showIgnoredFiles } = readSettings(this.workspace);
 		let entries: [string, vscode.FileType][];
 		try {
 			entries = await this.workspace.fs.readDirectory(root.uri);
@@ -436,11 +436,13 @@ export class WikiSiteManager implements vscode.Disposable {
 			showFailure('list the workspace folder', error);
 			return undefined;
 		}
-		const [readme, ...rest] = entries.map(([name]) => name).filter(isReadmeFile);
+		// The type is a bit mask, since a link to a folder is both.
+		const files = entries.filter(([, type]) => !(type & vscode.FileType.Directory));
+		const [readme, ...rest] = files.map(([name]) => name).filter(isReadmeFile);
 		if (
 			!readme ||
 			rest.length > 0 ||
-			!supportedExtensions.includes(getFileExtension(readme)) ||
+			!matchesGlobPattern(`/${readme}`, buildPatterns(supportedExtensions, includeGlobs)) ||
 			(!showIgnoredFiles && [readme, `/${readme}`].some((path) => matchesGlobPattern(path, excludeGlobs)))
 		) {
 			return undefined;

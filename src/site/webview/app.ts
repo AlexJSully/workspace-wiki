@@ -446,6 +446,7 @@ export class WikiSiteApp {
 			this.bridge.post({ type: 'search', query: route.query });
 			return;
 		}
+		this.bridge.post({ type: 'landing' });
 		const name = this.site?.name ?? 'Workspace Wiki';
 		this.setTitle(name);
 		this.main.replaceChildren(

@@ -225,6 +225,7 @@ describe('WikiSiteTab messages', () => {
 		const { manager } = createSiteManager();
 		manager.open();
 
+		panelAt().receive({ type: 'navigate', uri: README });
 		panelAt().receive({ type: 'openLink', href: 'src/index.ts', fromUri: README, newTab: false });
 		await settle();
 
@@ -243,6 +244,7 @@ describe('WikiSiteTab messages', () => {
 		const { manager } = createSiteManager();
 		manager.open();
 
+		panelAt().receive({ type: 'navigate', uri: README });
 		panelAt().receive({ type: 'openLink', href, fromUri: README, newTab: false });
 		await settle();
 

@@ -173,18 +173,38 @@ describe('WikiSiteManager while the tree loads', () => {
 		expect(sent(panelAt(), 'init')[0].home).toBeUndefined();
 	});
 
-	it('finds the README whatever case its name is in', async () => {
-		const LOWER = 'file:///workspace-root/readme.md';
-		const { manager, workspace, contents } = createSiteManager();
+	test.each([
+		{ description: 'in lower case', name: 'readme.md', config: {} },
+		{ description: 'without an extension', name: 'README', config: {} },
+		{ description: 'only includeGlobs names', name: 'README.adoc', config: { includeGlobs: ['README.adoc'] } },
+	])('finds a README $description', async ({ name, config }) => {
+		const { manager, workspace, contents } = createSiteManager(config);
 		delete contents[README];
-		contents[LOWER] = '# Home';
+		contents[`file:///workspace-root/${name}`] = '# Home';
 		holdSearches(workspace);
 		manager.open();
 
 		panelAt().receive({ type: 'ready' });
 		await settle();
 
-		expect(sent(panelAt(), 'init')[0].home).toBe(LOWER);
+		expect(sent(panelAt(), 'init')[0].home).toBe(`file:///workspace-root/${name}`);
+	});
+
+	it('does not take a folder, or a link to one, for the README', async () => {
+		const { File, Directory, SymbolicLink } = vscode.FileType;
+		const { manager, workspace } = createSiteManager();
+		jest.spyOn(workspace.fs, 'readDirectory').mockResolvedValue([
+			['README.txt', Directory],
+			['README', Directory | SymbolicLink],
+			['README.md', File],
+		]);
+		holdSearches(workspace);
+		manager.open();
+
+		panelAt().receive({ type: 'ready' });
+		await settle();
+
+		expect(sent(panelAt(), 'init')[0].home).toBe(README);
 	});
 
 	it('opens on a file named while the README was being looked for', async () => {
@@ -276,23 +296,28 @@ describe('WikiSiteManager while the tree loads', () => {
 	});
 
 	test.each([
-		{ description: 'opens', left: false },
-		{ description: 'does not open, once the reader has left the page,', left: true },
-	])('$description a linked file outside the wiki when the tree is known', async ({ left }) => {
+		{ description: 'opens a linked file', next: undefined },
+		{
+			description: 'leaves a linked file closed after a move to another page',
+			next: { type: 'navigate', uri: GUIDE },
+		},
+		{ description: 'leaves a linked file closed after a search', next: { type: 'search', query: 'scanner' } },
+		{ description: 'leaves a linked file closed after a move to the landing page', next: { type: 'landing' } },
+	])('$description when the tree is known', async ({ next }) => {
 		const { manager, workspace } = createSiteManager();
 		const release = holdSearches(workspace);
 		manager.open(createMockUri('/workspace-root/README.md'));
 		panelAt().receive({ type: 'navigate', uri: README });
 
 		panelAt().receive({ type: 'openLink', href: 'src/main.ts', fromUri: README, newTab: false });
-		if (left) {
-			panelAt().receive({ type: 'navigate', uri: GUIDE });
+		if (next) {
+			panelAt().receive(next);
 		}
 		release();
 		await settle();
 
 		const opened = vscode.commands.executeCommand.mock.calls.filter(([id]: [string]) => id === 'vscode.open');
-		expect(opened).toHaveLength(left ? 0 : 1);
+		expect(opened).toHaveLength(next ? 0 : 1);
 	});
 
 	it("loads the named file's folder before the others", async () => {

@@ -120,6 +120,8 @@ export type ViewToHost =
 	| { type: 'ready' }
 	| { type: 'navigate'; uri: string; fragment?: string }
 	| { type: 'title'; title: string }
+	/** The home route shows no page: the landing page, or the wait for one. */
+	| { type: 'landing' }
 	| { type: 'openLink'; href: string; fromUri: string; newTab: boolean }
 	| { type: 'openExternal'; url: string; integrated: boolean }
 	| { type: 'openOriginal'; uri: string; mode: 'preview' | 'editor' }

@@ -78,7 +78,7 @@ export function readSettings(workspace: WorkspaceLike): ScanSettings {
  * @param includeGlobs Extra file names or patterns to search for, normalized so a bare name matches at any depth
  * @returns The patterns to pass to `findFiles`, in search order
  */
-function buildPatterns(supportedExtensions: string[], includeGlobs: string[]): string[] {
+export function buildPatterns(supportedExtensions: string[], includeGlobs: string[]): string[] {
 	const patterns = supportedExtensions.map((ext) => `**/*.${ext}`);
 
 	const hasMarkdown = supportedExtensions.some((ext) => MARKDOWN_EXTENSIONS.includes(ext.toLowerCase()));

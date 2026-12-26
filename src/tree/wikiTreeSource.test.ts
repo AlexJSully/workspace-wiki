@@ -58,6 +58,21 @@ describe('WikiTreeSource', () => {
 		expect(roots).toEqual([['guides'], ['api', 'guides']]);
 	});
 
+	it('keeps the order of folders with one title when a batch reaches them in another order', async () => {
+		const readmes = Array.from({ length: 60 }, (_, index) => `z${index}/README.md`);
+		const paths = ['same-title/deep/late.md', 'same_title/README.md', 'same-title/README.md', ...readmes];
+		const source = new WikiTreeSource(createWorkspace(paths.map((path) => `/workspace-root/${path}`)));
+		const batches: string[][] = [];
+		source.onDidChange(() => batches.push(source.tree.slice(0, 2).map((node) => node.name)));
+
+		await source.load();
+
+		expect(batches).toEqual([
+			['same-title', 'same_title'],
+			['same-title', 'same_title'],
+		]);
+	});
+
 	it("starts with the target's folder and the READMEs", async () => {
 		const DEEP_README = '/workspace-root/packages/p38/docs/deep/er/README.md';
 		const source = new WikiTreeSource(createWorkspace([...PATHS, DEEP_README]));

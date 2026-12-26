@@ -94,6 +94,7 @@ jest.mock(
 				clipboard: { writeText: jest.fn(async () => undefined) },
 			},
 			ViewColumn: { Active: -1, Beside: -2, One: 1, Two: 2 },
+			FileType: { Unknown: 0, File: 1, Directory: 2, SymbolicLink: 64 },
 			// Starts empty so a test that reads a contribution has to install the extension it expects,
 			// rather than inheriting one and passing for the wrong reason. `setMockExtensions` sets it.
 			extensions: {

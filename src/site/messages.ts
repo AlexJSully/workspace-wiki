@@ -41,6 +41,8 @@ export function parseViewMessage(raw: unknown): ViewToHost | undefined {
 	switch (message.type) {
 		case 'ready':
 			return { type: 'ready' };
+		case 'landing':
+			return { type: 'landing' };
 		case 'navigate': {
 			const fragment = text('fragment');
 			if (uri === undefined || (message.fragment !== undefined && fragment === undefined)) {

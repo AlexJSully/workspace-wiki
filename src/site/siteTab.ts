@@ -30,7 +30,7 @@ export function showFailure(action: string, error: unknown): void {
 
 /** One Wiki Site tab: its webview document, and the messages between it and the host. */
 export class WikiSiteTab {
-	/** The page this tab last asked for, so a save of that page re-renders it. */
+	/** The page this tab shows or is loading; undefined on the landing page and in search results. */
 	currentUri: string | undefined;
 	/** A route to show once the webview reports ready, set when the tab was opened on a page. */
 	private pendingRoute: SiteRoute | undefined;
@@ -119,6 +119,9 @@ export class WikiSiteTab {
 			case 'navigate':
 				await this.sendPage(message.uri, message.fragment);
 				return;
+			case 'landing':
+				this.currentUri = undefined;
+				return;
 			case 'title':
 				this.panel.title = message.title.trim() || this.manager.siteName();
 				return;
@@ -143,6 +146,7 @@ export class WikiSiteTab {
 				return;
 			}
 			case 'search': {
+				this.currentUri = undefined;
 				if (!this.manager.searchReady) {
 					this.post({ type: 'searchPending', query: message.query });
 				}

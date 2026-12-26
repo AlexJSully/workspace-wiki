@@ -103,8 +103,12 @@ describe('Loading the tree in batches', () => {
 		cy.get(byTestId('page-title')).should('have.text', 'Atlas Docs');
 		cy.get(byTestId('history-back')).should('be.disabled');
 
+		// Sent once so far, for the wait before the host named the README.
+		cy.hostReceived('landing').should('have.length', 1);
+
 		cy.hostSends({ type: 'tree', tree: TREES.noReadme(), complete: true });
 		cy.get(byTestId('landing')).should('be.visible');
+		cy.hostReceived('landing').should('have.length', 2);
 	});
 
 	it('keeps focus on the Home link while folders are added to the breadcrumbs', () => {
