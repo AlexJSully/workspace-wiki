@@ -1,5 +1,6 @@
-import { createMockUri, createMockWorkspace } from '../test/mocks';
+import { createMockUri, createMockWorkspace, holdSearches } from '../test/mocks';
 import { EXTENSION, GUIDE, README, createSiteManager, panelAt, sent, settle } from '../test/site';
+import { WikiTreeSource } from '../tree/wikiTreeSource';
 import { WikiSiteManager } from './sitePanel';
 
 const vscode = require('vscode');
@@ -64,7 +65,7 @@ describe('WikiSiteManager.open', () => {
 });
 
 describe('WikiSiteManager tree', () => {
-	it('drops the tree once the last tab closes, so the next tab rescans', async () => {
+	it('keeps the tree once the last tab closes, so the next tab opens without a scan', async () => {
 		const { manager, workspace } = createSiteManager();
 		const findFiles = jest.spyOn(workspace, 'findFiles');
 		manager.open();
@@ -73,12 +74,28 @@ describe('WikiSiteManager tree', () => {
 		const scans = findFiles.mock.calls.length;
 
 		panelAt(0).dispose();
-		await manager.getTree();
-		expect(findFiles.mock.calls.length).toBe(scans);
-
 		panelAt(1).dispose();
-		await manager.getTree();
-		expect(findFiles.mock.calls.length).toBeGreaterThan(scans);
+		manager.open();
+		panelAt(2).receive({ type: 'ready' });
+		await settle();
+
+		expect(findFiles.mock.calls.length).toBe(scans);
+		expect(sent(panelAt(2), 'init')[0]).toMatchObject({ complete: true, tree: [{ uri: README }, {}] });
+		panelAt(2).receive({ type: 'search', query: 'scanner' });
+		await settle();
+		expect(sent(panelAt(2), 'searchResults')[0].results.map(({ uri }) => uri)).toEqual([GUIDE]);
+	});
+
+	it('shares its scan with whatever else uses the source', async () => {
+		const { workspace } = createSiteManager();
+		const findFiles = jest.spyOn(workspace, 'findFiles');
+		const source = new WikiTreeSource(workspace);
+		const manager = new WikiSiteManager(EXTENSION, workspace, source);
+
+		const [first, second] = await Promise.all([source.load(), manager.getTree()]);
+
+		expect(second).toBe(first);
+		expect(findFiles.mock.calls.filter(([pattern]) => pattern === '**/*.md')).toHaveLength(1);
 	});
 
 	it('keeps the pages of the newest load when an older load finishes after it', async () => {
@@ -108,6 +125,261 @@ describe('WikiSiteManager tree', () => {
 		await older;
 
 		expect((await manager.findDoc(NEW_PAGE))?.title).toBe('New');
+	});
+});
+
+describe('WikiSiteManager while the tree loads', () => {
+	const PRIVATE = 'file:///workspace-root/src/notes.md';
+
+	it('opens on the README at the top of the workspace', async () => {
+		const { manager, workspace } = createSiteManager();
+		holdSearches(workspace);
+		manager.open();
+
+		panelAt().receive({ type: 'ready' });
+		await settle();
+		expect(sent(panelAt(), 'init')).toEqual([
+			expect.objectContaining({ tree: [], complete: false, home: README, route: undefined }),
+		]);
+		panelAt().receive({ type: 'navigate', uri: README });
+		await settle();
+
+		expect(sent(panelAt(), 'page')[0].page).toMatchObject({ uri: README, path: 'README.md' });
+	});
+
+	test.each([
+		{ description: 'excludeGlobs excludes the README', config: { excludeGlobs: ['**/README.md'] }, folders: 1 },
+		{ description: 'excludeGlobs names the README alone', config: { excludeGlobs: ['README.md'] }, folders: 1 },
+		{ description: 'Markdown is not a supported type', config: { supportedExtensions: ['txt'] }, folders: 1 },
+		{ description: 'the workspace has several folders', config: {}, folders: 2 },
+		{ description: 'there are several READMEs', config: {}, folders: 1, other: 'readme.txt' },
+	])('waits for the tree to settle the home page when $description', async ({ config, folders, other }) => {
+		const { manager, workspace, contents } = createSiteManager(config);
+		if (other) {
+			contents[`file:///workspace-root/${other}`] = 'Other';
+		}
+		workspace.workspaceFolders = ['/workspace-root', '/other'].slice(0, folders).map((path) => ({
+			uri: createMockUri(path),
+		}));
+		holdSearches(workspace);
+		manager.open();
+
+		panelAt().receive({ type: 'ready' });
+		await settle();
+
+		expect(sent(panelAt(), 'init')[0].home).toBeUndefined();
+	});
+
+	it('finds the README whatever case its name is in', async () => {
+		const LOWER = 'file:///workspace-root/readme.md';
+		const { manager, workspace, contents } = createSiteManager();
+		delete contents[README];
+		contents[LOWER] = '# Home';
+		holdSearches(workspace);
+		manager.open();
+
+		panelAt().receive({ type: 'ready' });
+		await settle();
+
+		expect(sent(panelAt(), 'init')[0].home).toBe(LOWER);
+	});
+
+	it('opens on a file named while the README was being looked for', async () => {
+		const { manager, workspace } = createSiteManager();
+		holdSearches(workspace);
+		manager.open();
+
+		panelAt().receive({ type: 'ready' });
+		panelAt().visible = false;
+		manager.open(createMockUri('/workspace-root/docs/guide.md'));
+		await settle();
+
+		expect(sent(panelAt(), 'init')[0].route).toEqual({ kind: 'page', uri: GUIDE });
+	});
+
+	test.each([
+		{
+			description: 'the scan fails',
+			method: 'findFiles',
+			message: 'Workspace Wiki could not load the wiki: search service stopped',
+		},
+		{
+			description: 'the workspace folder cannot be listed',
+			method: 'readDirectory',
+			message: 'Workspace Wiki could not list the workspace folder: search service stopped',
+		},
+	])('tells the user when $description', async ({ method, message }) => {
+		const { manager, workspace } = createSiteManager();
+		const owner: any = method === 'findFiles' ? workspace : workspace.fs;
+		jest.spyOn(owner, method).mockRejectedValue(new Error('search service stopped'));
+		manager.open();
+
+		panelAt().receive({ type: 'ready' });
+		await settle();
+
+		expect(vscode.window.showErrorMessage.mock.calls).toEqual([[message]]);
+		expect(sent(panelAt(), 'init')).toHaveLength(1);
+	});
+
+	it('shows the file a command named, and holds any other page until the tree is known', async () => {
+		const { manager, workspace, contents } = createSiteManager();
+		contents[PRIVATE] = '# Private';
+		const release = holdSearches(workspace);
+		manager.open(createMockUri('/workspace-root/docs/guide.md'));
+
+		panelAt().receive({ type: 'navigate', uri: GUIDE });
+		panelAt().receive({ type: 'navigate', uri: PRIVATE });
+		await settle();
+		expect(sent(panelAt(), 'page').map(({ page }) => [page.uri, page.path])).toEqual([[GUIDE, 'docs/guide.md']]);
+		expect(sent(panelAt(), 'pageError')).toEqual([]);
+
+		release();
+		await settle();
+		expect(sent(panelAt(), 'page')).toHaveLength(1);
+		expect(sent(panelAt(), 'pageError').map(({ uri }) => uri)).toEqual([PRIVATE]);
+		expect(sent(panelAt(), 'tree').at(-1)).toMatchObject({ complete: true, tree: [{ uri: README }, {}] });
+	});
+
+	it('keeps serving a file a command named that is not in the wiki, until a refresh', async () => {
+		const { manager, workspace, contents } = createSiteManager();
+		contents[PRIVATE] = '# Private';
+		const release = holdSearches(workspace);
+		manager.open(createMockUri('/workspace-root/src/notes.md'));
+		release();
+		await manager.getTree();
+
+		panelAt().receive({ type: 'navigate', uri: PRIVATE });
+		await settle();
+		expect(sent(panelAt(), 'page').map(({ page }) => page.uri)).toEqual([PRIVATE]);
+
+		manager.refresh();
+		await settle();
+		panelAt().receive({ type: 'navigate', uri: PRIVATE });
+		await settle();
+		expect(sent(panelAt(), 'page')).toHaveLength(1);
+		expect(sent(panelAt(), 'pageError').map(({ uri }) => uri)).toEqual([PRIVATE]);
+	});
+
+	it('shows the file a command named without waiting for a refresh made meanwhile', async () => {
+		const { manager, workspace } = createSiteManager();
+		holdSearches(workspace);
+		manager.open(createMockUri('/workspace-root/docs/guide.md'));
+
+		manager.refresh();
+		panelAt().receive({ type: 'navigate', uri: GUIDE });
+		await settle();
+
+		expect(sent(panelAt(), 'page').map(({ page }) => page.uri)).toEqual([GUIDE]);
+	});
+
+	test.each([
+		{ description: 'opens', left: false },
+		{ description: 'does not open, once the reader has left the page,', left: true },
+	])('$description a linked file outside the wiki when the tree is known', async ({ left }) => {
+		const { manager, workspace } = createSiteManager();
+		const release = holdSearches(workspace);
+		manager.open(createMockUri('/workspace-root/README.md'));
+		panelAt().receive({ type: 'navigate', uri: README });
+
+		panelAt().receive({ type: 'openLink', href: 'src/main.ts', fromUri: README, newTab: false });
+		if (left) {
+			panelAt().receive({ type: 'navigate', uri: GUIDE });
+		}
+		release();
+		await settle();
+
+		const opened = vscode.commands.executeCommand.mock.calls.filter(([id]: [string]) => id === 'vscode.open');
+		expect(opened).toHaveLength(left ? 0 : 1);
+	});
+
+	it("loads the named file's folder before the others", async () => {
+		const files = Array.from({ length: 120 }, (_, index) => `p${index}/docs/page.md`);
+		const { manager } = createSiteManager({}, files);
+		manager.open(createMockUri('/workspace-root/p119/docs/page.md'));
+		await settle();
+
+		expect(JSON.stringify(sent(panelAt(), 'tree')[0].tree)).toContain('/p119/docs/page.md');
+	});
+
+	it('logs how long each phase of opening took', async () => {
+		const { workspace } = createSiteManager();
+		const log = jest.fn();
+		const manager = new WikiSiteManager(EXTENSION, workspace, new WikiTreeSource(workspace, log), log);
+		manager.open(createMockUri('/workspace-root/README.md'));
+		panelAt().receive({ type: 'navigate', uri: README });
+		await settle();
+
+		const phases = log.mock.calls.map(([message]) => message.replace(/\d+ ms/, 'N ms'));
+		expect(phases.sort()).toEqual([
+			'Found 2 documents in N ms.',
+			'Loaded the tree in N ms.',
+			'Read 2 documents for search in N ms.',
+			'Sent the first page after N ms.',
+		]);
+	});
+
+	it('refuses a file outside the wiki opened once the tree is known', async () => {
+		const { manager, contents } = createSiteManager();
+		contents[PRIVATE] = '# Private';
+		await manager.getTree();
+		manager.open(createMockUri('/workspace-root/src/notes.md'));
+
+		panelAt().receive({ type: 'navigate', uri: PRIVATE });
+		await settle();
+
+		expect(sent(panelAt(), 'page')).toEqual([]);
+		expect(sent(panelAt(), 'pageError')).toHaveLength(1);
+	});
+
+	it('refuses a file a command named outside the workspace', async () => {
+		const { manager, workspace, contents } = createSiteManager();
+		contents['file:///etc/hosts'] = 'localhost';
+		holdSearches(workspace);
+		manager.open(createMockUri('/etc/hosts'));
+
+		panelAt().receive({ type: 'navigate', uri: 'file:///etc/hosts' });
+		await settle();
+
+		expect(sent(panelAt(), 'page')).toEqual([]);
+		expect(sent(panelAt(), 'pageError').map(({ message }) => message)).toEqual([
+			'This page is not part of the wiki.',
+		]);
+	});
+
+	it('resolves a link to a page the tree has not reached once it has', async () => {
+		const { manager, workspace } = createSiteManager();
+		const release = holdSearches(workspace);
+		manager.open(createMockUri('/workspace-root/README.md'));
+
+		panelAt().receive({ type: 'openLink', href: 'docs/guide.md', fromUri: README, newTab: false });
+		await settle();
+		release();
+		await settle();
+
+		expect(sent(panelAt(), 'goto').map(({ uri }) => uri)).toEqual([GUIDE]);
+		expect(vscode.commands.executeCommand).not.toHaveBeenCalledWith('vscode.open', expect.anything());
+	});
+
+	it('says a search is waiting, answers it once the tree is indexed, and answers the next at once', async () => {
+		const { manager, workspace } = createSiteManager();
+		const release = holdSearches(workspace);
+		manager.open();
+
+		panelAt().receive({ type: 'search', query: 'scanner' });
+		await settle();
+		expect(sent(panelAt(), 'searchPending')).toEqual([{ type: 'searchPending', query: 'scanner' }]);
+		expect(sent(panelAt(), 'searchResults')).toEqual([]);
+
+		release();
+		await settle();
+		panelAt().receive({ type: 'search', query: 'guide' });
+		await settle();
+
+		expect(sent(panelAt(), 'searchResults').map(({ query, results }) => [query, results.length])).toEqual([
+			['scanner', 1],
+			['guide', 2],
+		]);
+		expect(sent(panelAt(), 'searchPending')).toHaveLength(1);
 	});
 });
 
@@ -233,6 +505,22 @@ describe('WikiSiteManager.handleSave and refresh', () => {
 		expect(sent(panelAt(), 'page')).toHaveLength(1);
 	});
 
+	it('leaves the page shown alone during a refresh until the new tree is loaded', async () => {
+		const { manager, workspace } = createSiteManager();
+		manager.open();
+		panelAt().receive({ type: 'ready' });
+		await settle();
+		const release = holdSearches(workspace);
+
+		manager.refresh();
+		await settle();
+		expect(sent(panelAt(), 'init')).toHaveLength(1);
+
+		release();
+		await settle();
+		expect(sent(panelAt(), 'init')).toHaveLength(2);
+	});
+
 	it('rescans and re-sends every tab its site on refresh', async () => {
 		const { manager, workspace } = createSiteManager();
 		const findFiles = jest.spyOn(workspace, 'findFiles');
@@ -293,7 +581,18 @@ describe('WikiSiteManager branding', () => {
 		expect(
 			typeof icon === 'string' ? iconPath.path : { light: iconPath.light.path, dark: iconPath.dark.path },
 		).toEqual(icon);
-		expect(sent(panelAt(), 'init')[0].site.logoSrc).toBe(logoSrc);
+		expect(sent(panelAt(), 'site')[0].site.logoSrc).toBe(logoSrc);
+	});
+
+	it('leaves a tab closed during the search for a logo alone', async () => {
+		const { manager } = createSiteManager();
+		manager.open();
+
+		panelAt().dispose();
+		await settle();
+
+		expect(sent(panelAt(), 'site')).toEqual([]);
+		expect(panelAt().iconPath).toBeUndefined();
 	});
 });
 

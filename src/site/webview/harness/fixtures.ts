@@ -7,7 +7,7 @@ import type { PageData, SiteNode } from '@site/protocol';
 const ROOT = 'file:///workspace-root';
 
 /** A file node at a workspace-relative path. */
-function file(path: string, title: string, extra: Partial<SiteNode> = {}): SiteNode {
+export function file(path: string, title: string, extra: Partial<SiteNode> = {}): SiteNode {
 	return { type: 'file', name: path.split('/').pop() ?? path, title, path, uri: `${ROOT}/${path}`, ...extra };
 }
 

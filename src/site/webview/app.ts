@@ -1,9 +1,9 @@
 import type { HostToView, PageData, SiteInfo, SiteNode, SiteRoute } from '@site/protocol';
 import type { HostBridge } from './bridge';
 import { el } from './dom';
-import { RouteHistory, decodeSafely, findHomePage, flattenFiles } from './helpers';
+import { RouteHistory, decodeSafely, findHomePage, flattenFiles, sameRoute } from './helpers';
 import { renderMermaid } from './mermaid';
-import { NavTree } from './navTree';
+import { NavTree, breadcrumbs } from './navTree';
 import { SearchBox } from './searchBox';
 import { Toc } from './toc';
 import { landingView, loadingView, messageView, pageView, resultsView } from './views';
@@ -30,6 +30,10 @@ const MAIN_ID = 'WikiMain';
 export class WikiSiteApp {
 	private site: SiteInfo | undefined;
 	private tree: SiteNode[] = [];
+	/** Whether a complete tree has arrived, so a wiki without a README is known to have none. */
+	private treeKnown = false;
+	/** The page the home route shows until the tree is known, when the host has found it. */
+	private earlyHome: string | undefined;
 	private readonly history: RouteHistory;
 	private page: PageData | undefined;
 	/** Stops work the shown page started, such as drawing diagrams; called before the page is replaced. */
@@ -127,7 +131,18 @@ export class WikiSiteApp {
 	receive(message: HostToView): void {
 		switch (message.type) {
 			case 'init':
-				this.applyInit(message.site, message.tree, message.route);
+				this.applyInit(message);
+				return;
+			case 'tree':
+				if (this.site) {
+					this.applyTree(message.tree, message.complete);
+				}
+				return;
+			case 'site':
+				if (this.site) {
+					this.site = message.site;
+					this.renderBrand(message.site);
+				}
 				return;
 			case 'page':
 				if (this.shownPageUri() !== message.page.uri) {
@@ -146,16 +161,25 @@ export class WikiSiteApp {
 				}
 				return;
 			case 'goto':
+				// The reader may have moved on while the host resolved the link.
+				if (message.fromUri && message.fromUri !== this.shownPageUri()) {
+					return;
+				}
 				this.go({ kind: 'page', uri: message.uri, fragment: message.fragment });
 				return;
-			case 'searchResults': {
-				const current = this.history.current;
-				if (current?.kind === 'search' && current.query === message.query) {
+			case 'searchPending':
+				if (this.isSearching(message.query)) {
+					this.main.replaceChildren(
+						loadingView(`The search index is still being built. Searching for “${message.query}”…`),
+					);
+				}
+				return;
+			case 'searchResults':
+				if (this.isSearching(message.query)) {
 					this.main.replaceChildren(resultsView(message.query, message.results));
 					this.main.scrollTop = 0;
 				}
 				return;
-			}
 		}
 	}
 
@@ -183,15 +207,18 @@ export class WikiSiteApp {
 		}
 	}
 
-	private applyInit(site: SiteInfo, tree: SiteNode[], route: SiteRoute | undefined): void {
+	private isSearching(query: string): boolean {
+		return sameRoute(this.history.current, { kind: 'search', query });
+	}
+
+	private applyInit({ site, tree, complete, home, route }: Extract<HostToView, { type: 'init' }>): void {
 		// A refresh re-sends the site while a page is open; keep the reader where they were on it.
 		if (this.page && !route) {
 			this.keepScroll();
 		}
 		this.site = site;
-		this.tree = tree;
-		this.search.setFiles(flattenFiles(tree));
-		this.nav.render(tree);
+		this.earlyHome = home;
+		this.setTree(tree, complete);
 		this.applyTheme(site);
 		this.renderBrand(site);
 		this.shell.dataset.state = 'ready';
@@ -202,6 +229,31 @@ export class WikiSiteApp {
 			this.history.push({ kind: 'home' });
 		}
 		this.show();
+	}
+
+	private setTree(tree: SiteNode[], complete: boolean): void {
+		this.tree = tree;
+		this.treeKnown ||= complete;
+		this.search.setFiles(flattenFiles(tree));
+		this.nav.update(tree, complete);
+	}
+
+	/** Takes a larger tree, leaving the page shown alone unless the tree settles what the home route shows. */
+	private applyTree(tree: SiteNode[], complete: boolean): void {
+		const shown = this.shownPageUri();
+		this.setTree(tree, complete);
+
+		const uri = this.shownPageUri();
+		if (this.history.current?.kind === 'home' && (uri !== shown || (!uri && complete))) {
+			this.show();
+			return;
+		}
+		const trail = this.main.querySelector('.breadcrumbs ol');
+		if (trail && this.page) {
+			// The Home link stays, since it may hold the keyboard focus.
+			[...trail.children].slice(1).forEach((item) => item.remove());
+			trail.append(...breadcrumbs(tree, this.page.uri).querySelectorAll('li:not(:first-child)'));
+		}
 	}
 
 	private applyTheme(site: SiteInfo): void {
@@ -373,8 +425,7 @@ export class WikiSiteApp {
 		this.forwardButton.disabled = !this.history.canGoForward;
 
 		const route = this.history.current ?? { kind: 'home' };
-		const uri =
-			route.kind === 'page' ? route.uri : route.kind === 'home' ? findHomePage(this.tree)?.uri : undefined;
+		const uri = this.shownPageUri();
 		if (uri) {
 			this.page = undefined;
 			this.nav.setActive(uri);
@@ -385,6 +436,7 @@ export class WikiSiteApp {
 		}
 
 		this.page = undefined;
+		this.main.removeAttribute('aria-busy');
 		this.nav.setActive(undefined);
 		this.toc.clear();
 		if (route.kind === 'search') {
@@ -396,20 +448,25 @@ export class WikiSiteApp {
 		}
 		const name = this.site?.name ?? 'Workspace Wiki';
 		this.setTitle(name);
-		this.main.replaceChildren(landingView(name, this.tree));
+		this.main.replaceChildren(
+			this.treeKnown ? landingView(name, this.tree) : loadingView('Looking for the home page…'),
+		);
 	}
 
 	private saveState(): void {
 		this.bridge.setState({ history: this.history.toJSON(), expanded: [...this.nav.expanded] });
 	}
 
-	/** The page the current route shows: its own URI, or the README the home route resolves to. */
+	/** The page the current route shows: its own, or the README the home route resolves to. */
 	private shownPageUri(): string | undefined {
 		const route = this.history.current;
 		if (route?.kind === 'page') {
 			return route.uri;
 		}
-		return route?.kind === 'home' ? findHomePage(this.tree)?.uri : undefined;
+		if (route?.kind !== 'home') {
+			return undefined;
+		}
+		return findHomePage(this.tree)?.uri ?? (this.treeKnown ? undefined : this.earlyHome);
 	}
 
 	private currentFragment(): string | undefined {

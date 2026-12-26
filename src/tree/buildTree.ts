@@ -1,5 +1,12 @@
 import type { TreeNode } from '@types';
-import { extractFrontMatter, isIndexFile, isReadmeFile, normalizeTitle } from '@utils';
+import {
+	type FrontMatterData,
+	extractFrontMatter,
+	isIndexFile,
+	isReadmeFile,
+	mapConcurrently,
+	normalizeTitle,
+} from '@utils';
 import * as vscode from 'vscode';
 
 /**
@@ -71,12 +78,17 @@ export function processNode(
  * @param uris The file URIs to arrange
  * @param directorySort The sort mode for each level; defaults to `'files-first'`
  * @param acronyms Acronyms to preserve when normalizing titles; defaults to none
+ * @param allUris Every file of the finished tree when `uris` is only part of it, so each file has the
+ * same place in both; defaults to `uris`
+ * @param frontMatterCache Front matter already read, by `uri.toString()`; what is read is added to it
  * @returns Promise resolving to the root-level tree nodes
  */
 export async function buildTree(
 	uris: vscode.Uri[],
 	directorySort: 'files-first' | 'folders-first' | 'alphabetical' = 'files-first',
 	acronyms: string[] = [],
+	allUris: vscode.Uri[] = uris,
+	frontMatterCache: Map<string, FrontMatterData> = new Map(),
 ): Promise<TreeNode[]> {
 	if (uris.length === 0) {
 		return [];
@@ -85,12 +97,16 @@ export async function buildTree(
 	const tree: TreeNode[] = [];
 	const folders = new Map<string, TreeNode>();
 
-	// Extract front matter for all files in parallel for better performance
-	const frontMatterPromises = uris.map((uri) => extractFrontMatter(uri));
-	const frontMatters = await Promise.all(frontMatterPromises);
+	// Extract front matter for several files in parallel for better performance
+	const frontMatters = await mapConcurrently(uris, async (uri) => {
+		const key = uri.toString();
+		const frontMatter = frontMatterCache.get(key) ?? (await extractFrontMatter(uri));
+		frontMatterCache.set(key, frontMatter);
+		return frontMatter;
+	});
 
 	// Find common base path (directories only, not including filenames)
-	const allPaths = uris.map((uri) => uri.path.split('/').filter((part: string) => part));
+	const allPaths = allUris.map((uri) => uri.path.split('/').filter((part: string) => part));
 
 	// Calculate common directory path only (exclude the filename)
 	const allDirectoryPaths = allPaths.map((path) => path.slice(0, -1)); // Remove filename from each path

@@ -4,7 +4,7 @@ The TreeDataProvider module powers the Workspace Wiki sidebar tree, converting f
 
 ## Implementation
 
-The TreeDataProvider is implemented in [`src/tree/treeProvider.ts`](../../src/tree/treeProvider.ts) as the `WorkspaceWikiTreeProvider` class, along with the `buildTree()` helper function in [`src/tree/buildTree.ts`](../../src/tree/buildTree.ts). Its root rebuild calls `loadWikiTree()` in [`src/tree/loadWikiTree.ts`](../../src/tree/loadWikiTree.ts), which scans and builds with the `directorySort` and `acronymCasing` settings and sets the `workspaceWiki.indexedFiles` context key the Explorer and editor-tab menus read; the [Wiki Site](./wiki-site.md) calls the same function, so both show one tree. The TreeNode interface is defined in [`src/types/treeNode.ts`](../../src/types/treeNode.ts).
+The TreeDataProvider is implemented in [`src/tree/treeProvider.ts`](../../src/tree/treeProvider.ts) as the `WorkspaceWikiTreeProvider` class, along with the `buildTree()` helper function in [`src/tree/buildTree.ts`](../../src/tree/buildTree.ts). Its tree comes from the `WikiTreeSource` in [`src/tree/wikiTreeSource.ts`](../../src/tree/wikiTreeSource.ts), which the [Wiki Site](./wiki-site.md#loading) shares, so both show one tree from one scan. The source calls `loadWikiTree()` in [`src/tree/loadWikiTree.ts`](../../src/tree/loadWikiTree.ts), which scans and builds with the `directorySort` and `acronymCasing` settings and sets the `workspaceWiki.indexedFiles` context key the Explorer and editor-tab menus read. The TreeNode interface is defined in [`src/types/treeNode.ts`](../../src/types/treeNode.ts).
 
 ## Responsibilities
 
@@ -37,7 +37,7 @@ Every node carries a `uri`, folders included. A folder's URI is derived from a c
 - `getParent()` - Returns parent node for sync and reveal functionality
 - `createTreeItem()` - Creates tree items with proper commands and icons
 - `findNodeByUri()` - Node lookup by URI for the sync module
-- `refresh()` - Triggers tree data change event; node map is cleared and rebuilt lazily on the next lookup or root rebuild
+- `refresh()` - Marks the shared tree as out of date and triggers the tree data change event, so the root is scanned again
 
 ## Default click command resolution
 
@@ -58,6 +58,7 @@ otherwise it falls back to `vscode.open`. Implementation: [`createTreeItem`](../
 
 - [`src/tree/buildTree.test.ts`](../../src/tree/buildTree.test.ts) - Tests for title normalization and tree building logic
 - [`src/tree/treeProvider.test.ts`](../../src/tree/treeProvider.test.ts) - Tests for WorkspaceWikiTreeProvider class methods
+- [`src/tree/wikiTreeSource.test.ts`](../../src/tree/wikiTreeSource.test.ts) - Tests for loading in batches, refreshing, and sharing one scan
 
 **Test Coverage:**
 

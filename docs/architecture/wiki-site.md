@@ -13,12 +13,12 @@ The site has an extension-host half and a webview half, joined by the messages i
 | [`messages.ts`](../../src/site/messages.ts)                   | Extension host | Type-checks webview messages and right-click context, and serializes the tree for the webview           |
 | [`commands.ts`](../../src/site/commands.ts)                   | Extension host | Registers the right-click menu commands                                                                 |
 | [`pageContent.ts`](../../src/site/pageContent.ts)             | Extension host | Classifies a file and reads it through `workspace.fs`                                                   |
-| [`search.ts`](../../src/site/search.ts)                       | Extension host | `SearchIndex`, which reads document text on the first search and keeps it until the file list changes   |
+| [`search.ts`](../../src/site/search.ts)                       | Extension host | `SearchIndex`, which reads document text once the tree is loaded and keeps it until the files change    |
 | [`searchDocs.ts`](../../src/site/searchDocs.ts)               | Both           | Ranking and snippets, free of the `vscode` module so the Cypress harness runs the same code             |
 | [`links.ts`](../../src/site/links.ts)                         | Extension host | Resolves a link written in a page to a wiki page, a workspace file, or an external URL                  |
 | [`branding.ts`](../../src/site/branding.ts)                   | Extension host | Finds the logo for the header and tab                                                                   |
 | [`webview/app.ts`](../../src/site/webview/app.ts)             | Webview        | `WikiSiteApp`: the page shell, routing and history, and link clicks                                     |
-| [`webview/navTree.ts`](../../src/site/webview/navTree.ts)     | Webview        | The navigation tree, built once per tree and updated in place as pages change, and the breadcrumbs      |
+| [`webview/navTree.ts`](../../src/site/webview/navTree.ts)     | Webview        | The navigation tree, rebuilt as the tree grows and updated in place as pages change; the breadcrumbs    |
 | [`webview/searchBox.ts`](../../src/site/webview/searchBox.ts) | Webview        | The header search box and its title suggestions                                                         |
 | [`webview/toc.ts`](../../src/site/webview/toc.ts)             | Webview        | The "On this page" outline                                                                              |
 | [`webview/views.ts`](../../src/site/webview/views.ts)         | Webview        | The page body, the open buttons, and the landing, results, message, and loading views                   |
@@ -27,7 +27,7 @@ The site has an extension-host half and a webview half, joined by the messages i
 | [`webview/helpers.ts`](../../src/site/webview/helpers.ts)     | Webview        | DOM-free logic: link classification, slugs, image paths, history, suggestions                           |
 | [`webview/site.css`](../../src/site/webview/site.css)         | Webview        | Layout and the four themes                                                                              |
 
-The tree comes from [`loadWikiTree`](../../src/tree/loadWikiTree.ts), the same function the sidebar's [`WorkspaceWikiTreeProvider`](../../src/tree/treeProvider.ts) calls, so both list the same documents, in the same order, under the same titles.
+The tree comes from the [`WikiTreeSource`](../../src/tree/wikiTreeSource.ts) the sidebar's [`WorkspaceWikiTreeProvider`](../../src/tree/treeProvider.ts) also uses, so both list the same documents, in the same order, under the same titles.
 
 [`esbuild.js`](../../esbuild.js) builds the webview into `dist/webview/`: `site.js`, `site.css`, and a copy of Mermaid's browser bundle as `mermaid.js`, which loads only on pages with a diagram. A production build also writes `dist/THIRD_PARTY_NOTICES.txt`, the licence of every package bundled into the extension and webview, taken from the build's metafile.
 
@@ -36,11 +36,34 @@ The tree comes from [`loadWikiTree`](../../src/tree/loadWikiTree.ts), the same f
 - **Open Wiki Site** (`workspace-wiki.openSite`), in the Workspace Wiki view's title bar and the Command Palette, opens the home page: the top-level README, or a list of top-level sections when there is none.
 - **Open in Wiki Site** (`workspace-wiki.openInSite`), on a file's right-click menu in the sidebar, the Explorer, and its editor tab, opens that file's page. The command takes a sidebar tree item or a bare URI.
 
-The Explorer and editor-tab entries show only for wiki files. The most recently started [`loadWikiTree`](../../src/tree/loadWikiTree.ts) run sets the `workspaceWiki.indexedFiles` context key to an object keyed by every file's `uri.toString()`, and the menus' `when` clauses test `resource in workspaceWiki.indexedFiles`. Until the first scan sets that key, the entries show for every Markdown file, and a file outside the wiki opens to the site's "This page is not part of the wiki." message.
+The Explorer and editor-tab entries show only for wiki files. The most recently started [`loadWikiTree`](../../src/tree/loadWikiTree.ts) run sets the `workspaceWiki.indexedFiles` context key to an object keyed by every file's `uri.toString()`, and the menus' `when` clauses test `resource in workspaceWiki.indexedFiles`. Until the first scan sets that key, the entries show for every Markdown file. A file inside a workspace folder but outside the wiki opens as a page when the command runs while the tree loads, and to the site's "This page is not part of the wiki." message afterwards.
 
-The key changes only when the sidebar or the site rescans: **Refresh**, a `workspaceWiki` setting change, or opening the site. A file created since the last scan gets the entries after **Refresh**.
+The key changes only on a rescan: **Refresh** or a `workspaceWiki` setting change. A file created since the last scan gets the entries, and a place in the site, after **Refresh**.
 
 A second open reveals the existing tab. A new tab opens only on request, from a middle click or the right-click menu.
+
+## Loading
+
+The page shows first, and the navigation fills in around it.
+
+1. The tab opens on the file the command named. With no file named, a single-folder workspace with one top-level README shows it as the home page, unless its extension is not in `supportedExtensions` or `excludeGlobs` matches it. Any other home page waits for the tree. A README that `.gitignore` excludes shows only until the tree is complete.
+2. `WikiTreeSource` scans the workspace once for the sidebar and every site tab. The navigation shows "Loading pages…" until the tree is complete.
+3. [`loadWikiTree`](../../src/tree/loadWikiTree.ts) reads front matter sixteen files at a time: the open page's folder, then READMEs, then the rest from the shallowest folder down. It publishes the tree after 50 documents, then each time that number doubles. Documents never change order between batches, and the navigation keeps the current page, focus, and scroll position.
+4. When the tree is complete, the search index is built. A search made earlier says the index is still being built, then shows its results.
+
+The tree stays loaded after the last tab closes, so opening the site again does not scan. A refresh during a load drops the older load's batches. An open page stays as it is during a refresh, and is rendered again once the new tree is complete. A load that fails shows an error message, and the next request for the tree scans again.
+
+The **Workspace Wiki** output channel records the time taken to send the first page, find the documents, load the tree, and read the documents for search.
+
+Times on a generated monorepo of 50,000 files and 2,000 documents (Apple M5 Pro, VS Code 1.151.1, median of fourteen runs), against scanning and building the tree in a single pass before showing anything:
+
+| Step                         | Single pass | Batches |
+| ---------------------------- | ----------- | ------- |
+| Home page visible            | 686 ms      | 294 ms  |
+| Nested page visible          | 656 ms      | 249 ms  |
+| Second open, page visible    | 633 ms      | 60 ms   |
+| Full tree loaded             | 623 ms      | 410 ms  |
+| Longest extension host stall | 208 ms      | 38 ms   |
 
 ## Page kinds
 
@@ -94,7 +117,7 @@ Headings get GitHub-style ids. Every id handed out on a page is remembered, gene
 
 Typing in the search box suggests pages by title and path from the tree already in the webview. Enter opens the results page, which asks the host to search the text of every page.
 
-[`SearchIndex`](../../src/site/search.ts) reads the documents on the first search, eight at a time, and keeps their plain text until the site refreshes or the last tab closes. It reads whole files, not the first megabyte a page renders, so a term near the end of a large file still matches; a saved document is re-read on its own. [`searchDocs`](../../src/site/searchDocs.ts) requires every term, case-insensitively, in the title, path, or text. Each term scores 20 for a title hit, 20 more for a title that is exactly the term, 5 for a path hit, and 1 per body occurrence up to 10. Results carry plain text and match offsets; the webview builds the highlighting with `textContent` and `<mark>`, so result text is never parsed as HTML.
+[`SearchIndex`](../../src/site/search.ts) reads the documents once the tree is loaded, sixteen at a time, and keeps their plain text until the site refreshes or the last tab closes. It reads whole files, not the first megabyte a page renders, so a term near the end of a large file still matches; a saved document is re-read on its own. [`searchDocs`](../../src/site/searchDocs.ts) requires every term, case-insensitively, in the title, path, or text. Each term scores 20 for a title hit, 20 more for a title that is exactly the term, 5 for a path hit, and 1 per body occurrence up to 10. Results carry plain text and match offsets; the webview builds the highlighting with `textContent` and `<mark>`, so result text is never parsed as HTML.
 
 ## Branding and themes
 
@@ -129,7 +152,8 @@ Page content comes from the workspace and is not trusted, so the webview is trea
 - Markdown and HTML pass through DOMPurify, which removes scripts, event handlers, and `javascript:` URLs; `<style>`, `<form>`, `<iframe>`, `<object>`, `<embed>`, `<base>`, `<meta>`, and `<link>` are removed as well. Every `data-*` attribute a document writes is removed, so a page cannot set the `data-vscode-context` a right-click command acts on or the `data-uri` a click follows.
 - Mermaid runs with `securityLevel: 'strict'`.
 - The host type-checks every webview message with `parseViewMessage` and every right-click context with `parseSiteContext`, both in [`messages.ts`](../../src/site/messages.ts).
-- [`WikiSiteManager`](../../src/site/sitePanel.ts) serves page contents only for URIs in the wiki tree. A link is followed only from a page in the wiki tree, and a link to a file outside the wiki opens only when the file is inside a workspace folder after `.` and `..` segments resolve. A right-click on a page acts only on a URI in the wiki tree.
+- [`WikiSiteManager`](../../src/site/sitePanel.ts) serves two kinds of page: those in the wiki tree, and those inside a workspace folder that a command or the README lookup opened while the tree was loading, until a refresh has reloaded the tree. A URI the webview names is never added to them.
+- Links are followed only from a served page, and right-clicks on a page act only on a served page. A link to any other file opens only when the file is inside a workspace folder after `.` and `..` segments resolve.
 - External links open only for `http`, `https`, `mailto`, `tel`, and `ftp`.
 
 ## Keeping current
@@ -143,22 +167,29 @@ Page content comes from the workspace and is not trusted, so the webview is trea
 ```mermaid
 sequenceDiagram
     accTitle: Wiki Site message flow
-    accDescr: Shows the webview asking the host for the site on load, the host answering with settings and the tree, then a page request answered with page data, and a search answered with ranked results.
+    accDescr: Shows the webview asking the host for the site on load, the host answering with settings and the tree loaded so far, a page request answered with page data, the rest of the tree arriving in batches, and a search answered with ranked results.
     participant View as Webview (app.ts)
     participant Host as WikiSiteTab
     participant Manager as WikiSiteManager
     participant FS as workspace.fs
 
     View->>Host: ready
-    Host->>Manager: getTree(), siteInfo()
-    Manager->>FS: loadWikiTree (scan, front matter)
-    Host-->>View: init {site, tree, route}
+    Host->>Manager: treeState(), siteInfo()
+    Host-->>View: init {site, tree, complete, home, route}
     View->>Host: navigate {uri}
     Host->>FS: loadPageContent(uri)
     Host-->>View: page {kind, content, resourceBase}
+    Manager-->>View: site {logoSrc}
+    loop until complete
+        Manager->>FS: read the next batch's front matter
+        Manager-->>View: tree {tree, complete}
+    end
+    Manager->>FS: read each document once for search
     View->>Host: search {query}
+    opt search index not built
+        Host-->>View: searchPending {query}
+    end
     Host->>Manager: search(query)
-    Manager->>FS: read each document once
     Host-->>View: searchResults {results}
 ```
 

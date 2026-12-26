@@ -3,6 +3,7 @@ import { scanWorkspaceDocs } from '../scanner';
 import { createMockUri, createMockWorkspace as createSharedMockWorkspace } from '../test/mocks';
 import { buildTree } from '../tree/buildTree';
 import { WorkspaceWikiTreeProvider } from '../tree/treeProvider';
+import { WikiTreeSource } from '../tree/wikiTreeSource';
 
 // The scanner and tree builder are stubbed so these cases can drive `createTreeItem` with an exact
 // node shape. Both are covered by their own suites, and treeProvider.integration.test.ts runs the
@@ -126,7 +127,7 @@ describe('WorkspaceWikiTreeProvider', () => {
 			const result = await provider.getChildren();
 
 			expect(mockScanWorkspaceDocs).toHaveBeenCalledWith(mockWorkspace);
-			expect(mockBuildTree).toHaveBeenCalledWith(mockUris, 'files-first', []);
+			expect(mockBuildTree).toHaveBeenCalledWith(mockUris, 'files-first', [], mockUris, expect.any(Map));
 			expect(result).toHaveLength(1);
 		});
 
@@ -149,7 +150,13 @@ describe('WorkspaceWikiTreeProvider', () => {
 
 			await provider.getChildren();
 
-			expect(mockBuildTree).toHaveBeenCalledWith(mockUris, 'folders-first', ['API', 'REST']);
+			expect(mockBuildTree).toHaveBeenCalledWith(
+				mockUris,
+				'folders-first',
+				['API', 'REST'],
+				mockUris,
+				expect.any(Map),
+			);
 		});
 
 		it('should handle workspace without getConfiguration method', async () => {
@@ -168,7 +175,7 @@ describe('WorkspaceWikiTreeProvider', () => {
 
 			await provider.getChildren();
 
-			expect(mockBuildTree).toHaveBeenCalledWith(mockUris, 'files-first', []);
+			expect(mockBuildTree).toHaveBeenCalledWith(mockUris, 'files-first', [], mockUris, expect.any(Map));
 		});
 
 		it('should build node map after getting root children', async () => {
@@ -190,6 +197,66 @@ describe('WorkspaceWikiTreeProvider', () => {
 			// Test that node map is built by checking findNodeByUri
 			const foundNode = provider.findNodeByUri(createMockUri('/workspace-root/test.md'));
 			expect(foundNode).toBeDefined();
+		});
+	});
+
+	describe('growing tree', () => {
+		const page = (name: string): MockTreeNode => ({
+			type: 'file',
+			name,
+			title: name,
+			path: name,
+			uri: createMockUri(`/workspace-root/${name}`),
+		});
+
+		it('shows the first documents, then asks VS Code for the root again when there are more', async () => {
+			const uris = Array.from({ length: 60 }, (_, index) => createMockUri(`/workspace-root/${index}.md`));
+			let finish = () => {};
+			mockScanWorkspaceDocs.mockResolvedValue(uris);
+			mockBuildTree.mockResolvedValueOnce([page('a.md')] as any).mockImplementationOnce(async () => {
+				await new Promise<void>((resolve) => {
+					finish = resolve;
+				});
+				return [page('a.md'), page('b.md')] as any;
+			});
+
+			expect(await provider.getChildren()).toHaveLength(1);
+			const { fire } = mockEventEmitter.mock.results.at(-1).value;
+			fire.mockClear();
+			finish();
+			await new Promise((resolve) => setImmediate(resolve));
+
+			expect(fire).toHaveBeenCalledTimes(1);
+			expect(await provider.getChildren()).toHaveLength(2);
+			expect(mockScanWorkspaceDocs).toHaveBeenCalledTimes(1);
+		});
+
+		it('adds no listener for each request of an empty wiki once it is loaded', async () => {
+			mockScanWorkspaceDocs.mockResolvedValue([]);
+			mockBuildTree.mockResolvedValue([]);
+			const source = new WikiTreeSource(mockWorkspace);
+			const empty = new WorkspaceWikiTreeProvider(
+				mockWorkspace,
+				mockTreeItem,
+				mockCollapsibleState,
+				mockEventEmitter,
+				source,
+			);
+			await empty.getChildren();
+			const listen = jest.spyOn(source, 'onDidChange');
+
+			expect(await empty.getChildren()).toEqual([]);
+
+			expect(listen).not.toHaveBeenCalled();
+		});
+
+		it('identifies an item by its URI, so an open folder stays open in the larger tree', async () => {
+			mockScanWorkspaceDocs.mockResolvedValue([]);
+			mockBuildTree.mockResolvedValue([page('a.md')] as any);
+
+			const [item] = await provider.getChildren();
+
+			expect(item.id).toBe('file:///workspace-root/a.md');
 		});
 	});
 
@@ -621,7 +688,7 @@ describe('WorkspaceWikiTreeProvider', () => {
 	});
 
 	describe('refresh', () => {
-		it('should clear node map and fire change event', () => {
+		it('should fire change event', () => {
 			const mockEmitter = createMockEventEmitter();
 			(provider as any)._onDidChangeTreeData = mockEmitter;
 
@@ -630,16 +697,13 @@ describe('WorkspaceWikiTreeProvider', () => {
 			expect(mockEmitter.fire).toHaveBeenCalledWith(undefined);
 		});
 
-		it('should reset nodeMapBuilt flag', async () => {
-			// Build initial tree to set the flag
+		it('should scan again on the next access', async () => {
 			mockScanWorkspaceDocs.mockResolvedValue([]);
 			mockBuildTree.mockResolvedValue([]);
 			await provider.getChildren();
 
-			// Refresh should reset the flag
 			provider.refresh();
 
-			// Verify that flag was reset by checking it gets rebuilt on next access
 			await provider.getChildren();
 			expect(mockScanWorkspaceDocs).toHaveBeenCalledTimes(2);
 		});
@@ -700,22 +764,22 @@ describe('WorkspaceWikiTreeProvider', () => {
 			expect(result).toBeUndefined();
 		});
 
-		it('should build node map if not already built', () => {
-			// Reset the nodeMapBuilt flag
-			(provider as any).nodeMapBuilt = false;
+		it('should still find files while a refresh is loading', () => {
+			provider.refresh();
 
 			const result = provider.findNodeByUri(createMockUri('/workspace-root/test.md'));
 			expect(result).toBeDefined();
 		});
 
-		it('should handle empty tree data', () => {
-			// Clear tree data and node map
-			(provider as any).treeData = [];
-			(provider as any).nodeMap.clear();
-			(provider as any).nodeMapBuilt = false;
+		it('should return undefined before anything is loaded', () => {
+			const unloaded = new WorkspaceWikiTreeProvider(
+				mockWorkspace,
+				mockTreeItem,
+				mockCollapsibleState,
+				mockEventEmitter,
+			);
 
-			const result = provider.findNodeByUri(createMockUri('/any/path.md'));
-			expect(result).toBeUndefined();
+			expect(unloaded.findNodeByUri(createMockUri('/workspace-root/test.md'))).toBeUndefined();
 		});
 	});
 

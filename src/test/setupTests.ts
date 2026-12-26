@@ -100,6 +100,8 @@ jest.mock(
 				all: [] as unknown[],
 			},
 			window: {
+				createOutputChannel: jest.fn(() => ({ info: jest.fn(), dispose: jest.fn() })),
+				showErrorMessage: jest.fn(),
 				registerTreeDataProvider: jest.fn(),
 				createWebviewPanel: jest.fn(createMockWebviewPanel),
 				createTreeView: jest.fn().mockReturnValue({
@@ -123,11 +125,19 @@ jest.mock(
 				Collapsed: 1,
 				Expanded: 2,
 			},
-			EventEmitter: jest.fn().mockImplementation(() => ({
-				event: jest.fn(),
-				fire: jest.fn(),
-				dispose: jest.fn(),
-			})),
+			EventEmitter: class {
+				private readonly listeners = new Set<(event: unknown) => void>();
+				readonly event = (listener: (event: unknown) => void) => {
+					this.listeners.add(listener);
+					return { dispose: () => this.listeners.delete(listener) };
+				};
+				fire(event: unknown) {
+					this.listeners.forEach((listener) => listener(event));
+				}
+				dispose() {
+					this.listeners.clear();
+				}
+			},
 			RelativePattern: jest.fn().mockImplementation(function (this: any, base: any, pattern: string) {
 				this.baseUri = typeof base === 'string' ? URI.file(base) : (base.uri ?? base);
 				this.base = this.baseUri.path;

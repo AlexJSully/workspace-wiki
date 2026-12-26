@@ -395,6 +395,28 @@ describe('workspaceScanner', () => {
 				expect(result.some((path) => path.includes('.dotfile'))).toBe(false);
 			});
 
+			test.each([
+				{ description: 'a dot-folder', root: '/home/.work/project' },
+				{ description: 'a folder excludeGlobs names', root: '/home/build/project' },
+			])('should show the documents of a workspace beneath $description', async ({ root }) => {
+				const workspace = createMockWorkspace(
+					{ excludeGlobs: ['**/build/**'] },
+					{
+						folders: [createMockUri(root)],
+						files: (pattern) =>
+							pattern === '**/*.md'
+								? ['guide.md', '.hidden/a.md', 'build/b.md'].map((path) =>
+										createMockUri(`${root}/${path}`),
+									)
+								: [],
+					},
+				);
+
+				const result = await scanWorkspaceDocs(workspace);
+
+				expect(result.map((uri) => uri.path)).toEqual([`${root}/guide.md`]);
+			});
+
 			it('should include hidden files when showHiddenFiles=true', async () => {
 				const result = await scanPaths(['/test/visible.md', '/test/.hidden.md', '/test/.hidden/file.md'], {
 					showHiddenFiles: true,

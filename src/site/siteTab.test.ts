@@ -1,3 +1,4 @@
+import type { HostToView } from '@site/protocol';
 import { createMockUri, setMockExtensions } from '../test/mocks';
 import { GUIDE, README, createSiteManager, panelAt, sent, settle } from '../test/site';
 
@@ -34,6 +35,7 @@ describe('WikiSiteTab page', () => {
 describe('WikiSiteTab messages', () => {
 	it('answers ready with the site and the tree, and the page it was opened on', async () => {
 		const { manager } = createSiteManager();
+		await manager.getTree();
 		manager.open(createMockUri('/workspace-root/docs/guide.md'));
 
 		panelAt().receive({ type: 'ready' });
@@ -42,6 +44,7 @@ describe('WikiSiteTab messages', () => {
 		const [init] = sent(panelAt(), 'init');
 		expect(init.site).toEqual({ name: 'workspace-root', theme: 'vscode', customCss: [] });
 		expect(init.route).toEqual({ kind: 'page', uri: GUIDE });
+		expect(init.complete).toBe(true);
 		expect(init.tree.map((node) => node.uri)).toEqual([README, 'file:///workspace-root/docs']);
 		expect(init.tree[1].children?.[0]).toMatchObject({ uri: GUIDE, title: 'Guide' });
 	});
@@ -214,7 +217,7 @@ describe('WikiSiteTab messages', () => {
 		panelAt().receive({ type: 'openLink', href: 'docs/guide.md', fromUri: README, newTab: true });
 		await settle();
 
-		expect(sent(panelAt(), 'goto')).toEqual([{ type: 'goto', uri: GUIDE, fragment: 'usage' }]);
+		expect(sent(panelAt(), 'goto')).toEqual([{ type: 'goto', uri: GUIDE, fragment: 'usage', fromUri: README }]);
 		expect(manager.openTabs).toHaveLength(2);
 	});
 
@@ -281,7 +284,9 @@ describe('WikiSiteTab messages', () => {
 		panelAt().receive('ready');
 		await settle();
 
-		expect(panelAt().posted).toEqual([]);
+		// The logo and the tree are sent as they are found, whatever the webview asks for.
+		const answers = panelAt().posted.filter(({ type }: HostToView) => type !== 'site' && type !== 'tree');
+		expect(answers).toEqual([]);
 	});
 });
 

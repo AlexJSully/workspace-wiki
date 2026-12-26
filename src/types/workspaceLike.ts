@@ -21,6 +21,9 @@ export interface WorkspaceLike {
 	workspaceFolders: readonly { uri: vscode.Uri }[] | undefined;
 	/** Converts a URI to a path relative to whichever workspace folder contains it. */
 	asRelativePath: (pathOrUri: vscode.Uri | string, includeWorkspaceFolder?: boolean) => string;
-	/** Reads file contents. The scanner's only route to the file system. */
-	fs: { readFile: (uri: vscode.Uri) => Thenable<Uint8Array> };
+	/** Reads file contents and lists folders. The scanner's only route to the file system. */
+	fs: {
+		readFile: (uri: vscode.Uri) => Thenable<Uint8Array>;
+		readDirectory: (uri: vscode.Uri) => Thenable<[string, vscode.FileType][]>;
+	};
 }

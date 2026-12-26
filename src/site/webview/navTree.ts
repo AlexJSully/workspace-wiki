@@ -5,14 +5,17 @@ import { findAncestors } from './helpers';
 /**
  * The left navigation: the wiki tree, mirroring the sidebar's order and titles.
  *
- * The tree's elements are built once per site load; moving between pages only moves the current-page
- * marker and opens the folders above it, so a large wiki is not rebuilt on every click.
+ * The tree's elements are built once for each part of the tree that arrives; moving between pages only
+ * moves the current-page marker and opens the folders above it, so a large wiki is not rebuilt on every
+ * click.
  */
 export class NavTree {
 	private tree: SiteNode[] = [];
 	private readonly links = new Map<string, HTMLAnchorElement>();
 	private readonly folders = new Map<string, { button: HTMLButtonElement; group: HTMLElement }>();
 	private active: HTMLAnchorElement | undefined;
+	/** The page being shown, which the tree may not have reached yet. */
+	private activeUri: string | undefined;
 
 	/**
 	 * @param nav The `<nav>` element to fill
@@ -26,18 +29,52 @@ export class NavTree {
 	) {}
 
 	/**
-	 * Builds the tree's elements, replacing any built before.
+	 * Shows a larger part of the tree, or a refreshed one, keeping the current page marked, focus where it
+	 * is, and the entries in view still.
 	 *
-	 * @param tree The wiki tree
+	 * @param tree The wiki tree loaded so far
+	 * @param complete Whether that is all of it
 	 */
-	render(tree: SiteNode[]): void {
+	update(tree: SiteNode[], complete: boolean): void {
+		const entries = [...this.nav.querySelectorAll<HTMLElement>('[data-uri], [data-folder]')];
+		const focused = entries.find((entry) => entry === document.activeElement);
+		const view = this.nav.getBoundingClientRect();
+		const held = [this.active, ...entries].find((entry) => {
+			const box = entry?.getBoundingClientRect();
+			return box && box.bottom > view.top && box.top < view.bottom;
+		});
+		const heldTop = held?.getBoundingClientRect().top ?? 0;
+		const wasMarked = this.active !== undefined;
+
+		this.render(tree, complete);
+
+		if (wasMarked) {
+			// Marked without `setActive`, which would reopen a folder the reader closed.
+			this.active = this.links.get(this.activeUri ?? '');
+			this.active?.setAttribute('aria-current', 'page');
+		} else {
+			this.setActive(this.activeUri);
+		}
+		this.replacementOf(focused)?.focus({ preventScroll: true });
+		const moved = this.replacementOf(held);
+		if (moved) {
+			this.nav.scrollTop += moved.getBoundingClientRect().top - heldTop;
+		}
+	}
+
+	private replacementOf(entry: HTMLElement | undefined): HTMLElement | undefined {
+		return this.links.get(entry?.dataset.uri ?? '') ?? this.folders.get(entry?.dataset.folder ?? '')?.button;
+	}
+
+	private render(tree: SiteNode[], complete: boolean): void {
 		this.tree = tree;
 		this.links.clear();
 		this.folders.clear();
 		this.active = undefined;
-		this.nav.replaceChildren(
-			tree.length === 0 ? el('p', 'nav-empty', 'No documents found.') : this.renderList(tree, 0),
-		);
+		this.nav.replaceChildren(this.renderList(tree, 0));
+		if (!complete || tree.length === 0) {
+			this.nav.append(el('p', 'nav-empty', complete ? 'No documents found.' : 'Loading pages…'));
+		}
 	}
 
 	/**
@@ -46,6 +83,7 @@ export class NavTree {
 	 * @param uri The page, or undefined when no page is shown (the landing page and search results)
 	 */
 	setActive(uri: string | undefined): void {
+		this.activeUri = uri;
 		this.active?.removeAttribute('aria-current');
 		this.active = uri ? this.links.get(uri) : undefined;
 		if (!uri || !this.active) {

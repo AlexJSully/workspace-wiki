@@ -7,6 +7,7 @@ The Utilities module provides helper functions for title normalization, YAML fro
 The utilities are implemented across multiple modules:
 
 - [`src/utils/textUtils.ts`](../../src/utils/textUtils.ts) - Text processing functions like `normalizeTitle()` and `extractFrontMatterTitle()`
+- [`src/utils/concurrency.ts`](../../src/utils/concurrency.ts) - `mapConcurrently()`, which runs asynchronous work such as file reads sixteen items at a time
 - [`src/tree/buildTree.ts`](../../src/tree/buildTree.ts) - Tree building and processing functions like `buildTree()`, `sortNodes()`, `processNode()`
 
 ## YAML Front Matter Support

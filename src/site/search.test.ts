@@ -22,18 +22,45 @@ describe('SearchIndex', () => {
 		});
 	}
 
-	it('reads nothing until the first search, then reads each document once', async () => {
+	it('reads each document once, however many searches follow', async () => {
 		const readFile = createReader({ '/workspace-root/a.md': 'alpha', '/workspace-root/b.md': 'beta' });
 		const index = new SearchIndex(readFile);
-		index.setFiles([node('a.md', 'A'), node('b.md', 'B')]);
-
-		expect(readFile).not.toHaveBeenCalled();
+		await index.setFiles([node('a.md', 'A'), node('b.md', 'B')]);
 
 		await index.search('alpha');
 		await index.search('beta');
 
 		expect(readFile).toHaveBeenCalledTimes(2);
 	});
+
+	test.each([
+		{ first: 'older', second: 'newer', readyAfterFirst: false },
+		{ first: 'newer', second: 'older', readyAfterFirst: true },
+	] as const)(
+		'is ready once the newest files are read, when the $first read ends first',
+		async ({ first, second, readyAfterFirst }) => {
+			const finish = { older: () => {}, newer: () => {} };
+			const index = new SearchIndex(async (uri) => {
+				await new Promise<void>((resolve) => {
+					finish[uri.path === '/workspace-root/older.md' ? 'older' : 'newer'] = resolve;
+				});
+				return new Uint8Array();
+			});
+			const reads = {
+				older: index.setFiles([node('older.md', 'Older')]),
+				newer: index.setFiles([node('newer.md', 'Newer')]),
+			};
+			expect(index.ready).toBe(false);
+
+			finish[first]();
+			await reads[first];
+			expect(index.ready).toBe(readyAfterFirst);
+
+			finish[second]();
+			await reads[second];
+			expect(index.ready).toBe(true);
+		},
+	);
 
 	it('finds Markdown by its text rather than its syntax', async () => {
 		const index = new SearchIndex(
@@ -98,15 +125,15 @@ describe('SearchIndex', () => {
 		expect(readFile).toHaveBeenCalledTimes(3);
 	});
 
-	it('ignores a save before the index is built', async () => {
+	it('ignores a save of a document it does not hold', async () => {
 		const readFile = createReader({ '/workspace-root/a.md': 'alpha' });
 		const index = new SearchIndex(readFile);
-		const a = node('a.md', 'A');
-		index.setFiles([a]);
+		await index.setFiles([]);
 
-		await index.update(a);
+		await index.update(node('a.md', 'A'));
 
 		expect(readFile).not.toHaveBeenCalled();
+		expect(await index.search('alpha')).toEqual([]);
 	});
 
 	it('keeps a save made while the index is being built', async () => {
