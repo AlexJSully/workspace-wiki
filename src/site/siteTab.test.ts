@@ -1,4 +1,5 @@
-import { createMockUri, setMockExtensions } from '../test/mocks';
+import type { HostToView } from '@site/protocol';
+import { createMockUri, holdSearches, setMockExtensions } from '../test/mocks';
 import { GUIDE, README, createSiteManager, panelAt, sent, settle } from '../test/site';
 
 const vscode = require('vscode');
@@ -34,6 +35,7 @@ describe('WikiSiteTab page', () => {
 describe('WikiSiteTab messages', () => {
 	it('answers ready with the site and the tree, and the page it was opened on', async () => {
 		const { manager } = createSiteManager();
+		await manager.getTree();
 		manager.open(createMockUri('/workspace-root/docs/guide.md'));
 
 		panelAt().receive({ type: 'ready' });
@@ -42,6 +44,7 @@ describe('WikiSiteTab messages', () => {
 		const [init] = sent(panelAt(), 'init');
 		expect(init.site).toEqual({ name: 'workspace-root', theme: 'vscode', customCss: [] });
 		expect(init.route).toEqual({ kind: 'page', uri: GUIDE });
+		expect(init.complete).toBe(true);
 		expect(init.tree.map((node) => node.uri)).toEqual([README, 'file:///workspace-root/docs']);
 		expect(init.tree[1].children?.[0]).toMatchObject({ uri: GUIDE, title: 'Guide' });
 	});
@@ -214,7 +217,7 @@ describe('WikiSiteTab messages', () => {
 		panelAt().receive({ type: 'openLink', href: 'docs/guide.md', fromUri: README, newTab: true });
 		await settle();
 
-		expect(sent(panelAt(), 'goto')).toEqual([{ type: 'goto', uri: GUIDE, fragment: 'usage' }]);
+		expect(sent(panelAt(), 'goto')).toEqual([{ type: 'goto', uri: GUIDE, fragment: 'usage', fromUri: README }]);
 		expect(manager.openTabs).toHaveLength(2);
 	});
 
@@ -222,6 +225,7 @@ describe('WikiSiteTab messages', () => {
 		const { manager } = createSiteManager();
 		manager.open();
 
+		panelAt().receive({ type: 'navigate', uri: README });
 		panelAt().receive({ type: 'openLink', href: 'src/index.ts', fromUri: README, newTab: false });
 		await settle();
 
@@ -240,6 +244,7 @@ describe('WikiSiteTab messages', () => {
 		const { manager } = createSiteManager();
 		manager.open();
 
+		panelAt().receive({ type: 'navigate', uri: README });
 		panelAt().receive({ type: 'openLink', href, fromUri: README, newTab: false });
 		await settle();
 
@@ -273,6 +278,45 @@ describe('WikiSiteTab messages', () => {
 		expect(results.results.map((result) => result.uri)).toEqual([GUIDE]);
 	});
 
+	test.each([
+		{ description: 'its site', message: { type: 'ready' } },
+		{ description: 'a page', message: { type: 'navigate', uri: GUIDE } },
+		{ description: 'a search', message: { type: 'search', query: 'scanner' } },
+	])('says nothing when the tab is closed while $description waits', async ({ message }) => {
+		const { manager, workspace } = createSiteManager();
+		const release = holdSearches(workspace);
+		// A held folder listing keeps `ready` waiting, as the held searches do the others.
+		const { readDirectory } = workspace.fs;
+		jest.spyOn(workspace.fs, 'readDirectory').mockImplementation(async (uri) => {
+			await workspace.findFiles('**/*.md');
+			return readDirectory(uri);
+		});
+		manager.open();
+		panelAt().receive(message);
+		await settle();
+
+		panelAt().dispose();
+		release();
+		await settle();
+
+		expect(vscode.window.showErrorMessage).not.toHaveBeenCalled();
+	});
+
+	it('does not open a linked file once the tab is closed', async () => {
+		const { manager, workspace } = createSiteManager();
+		const release = holdSearches(workspace);
+		manager.open(createMockUri('/workspace-root/README.md'));
+		panelAt().receive({ type: 'navigate', uri: README });
+		panelAt().receive({ type: 'openLink', href: 'src/index.ts', fromUri: README, newTab: false });
+		await settle();
+
+		panelAt().dispose();
+		release();
+		await settle();
+
+		expect(vscode.commands.executeCommand).not.toHaveBeenCalledWith('vscode.open', expect.anything());
+	});
+
 	it('ignores messages that do not match the protocol', async () => {
 		const { manager } = createSiteManager();
 		manager.open();
@@ -281,7 +325,9 @@ describe('WikiSiteTab messages', () => {
 		panelAt().receive('ready');
 		await settle();
 
-		expect(panelAt().posted).toEqual([]);
+		// The logo and the tree are sent as they are found, whatever the webview asks for.
+		const answers = panelAt().posted.filter(({ type }: HostToView) => type !== 'site' && type !== 'tree');
+		expect(answers).toEqual([]);
 	});
 });
 

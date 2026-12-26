@@ -1,6 +1,6 @@
 import { OPEN_MARKDOWN_COMMAND, handleFileClick, openInEditor, openInPreview, openMarkdown } from '@controllers';
 import { WikiSiteManager, registerSiteCommands } from '@site';
-import { WorkspaceWikiTreeProvider } from '@tree';
+import { WikiTreeSource, WorkspaceWikiTreeProvider } from '@tree';
 import { getFileExtension, getIncludeGlobs, syncOpenWithToSupportedExtensions } from '@utils';
 import * as vscode from 'vscode';
 
@@ -9,8 +9,9 @@ import * as vscode from 'vscode';
  *
  * Registers the Workspace Wiki view, the Wiki Site, and their commands, then wires the listeners that
  * keep both current: active-editor changes drive auto-reveal, any `workspaceWiki` setting change
- * re-syncs `openWith` and refreshes the tree and site, and a saved document re-renders in any site
- * tab showing it. Every disposable is pushed onto the context.
+ * re-syncs `openWith` and refreshes the tree and site, a workspace folder added or removed refreshes
+ * them too, and a saved document re-renders in any site tab showing it. Every disposable is
+ * pushed onto the context.
  *
  * @param context The extension context whose subscriptions receive each disposable
  */
@@ -21,11 +22,16 @@ export function activate(context: vscode.ExtensionContext) {
 	// Sync on activation
 	syncOpenWithToSupportedExtensions();
 
+	const output = vscode.window.createOutputChannel('Workspace Wiki', { log: true });
+	const log = (message: string) => output.info(message);
+	const treeSource = new WikiTreeSource(vscode.workspace, log);
+
 	const treeProvider = new WorkspaceWikiTreeProvider(
 		vscode.workspace,
 		vscode.TreeItem,
 		vscode.TreeItemCollapsibleState,
 		vscode.EventEmitter,
+		treeSource,
 	);
 
 	const treeView = vscode.window.createTreeView('workspaceWiki', {
@@ -34,7 +40,7 @@ export function activate(context: vscode.ExtensionContext) {
 	});
 
 	// The Wiki Site renders the same documents the tree shows, as a browsable docs site.
-	const siteManager = new WikiSiteManager(context.extensionUri, vscode.workspace);
+	const siteManager = new WikiSiteManager(context.extensionUri, vscode.workspace, treeSource, log);
 
 	// Sync functionality: reveal active file in tree
 	let revealTimeout: ReturnType<typeof setTimeout> | undefined;
@@ -122,10 +128,12 @@ export function activate(context: vscode.ExtensionContext) {
 		}
 	});
 
-	const refreshCommand = vscode.commands.registerCommand('workspace-wiki.refresh', () => {
+	const refresh = () => {
 		treeProvider.refresh();
 		siteManager.refresh();
-	});
+	};
+
+	const refreshCommand = vscode.commands.registerCommand('workspace-wiki.refresh', refresh);
 
 	const openSiteCommand = vscode.commands.registerCommand('workspace-wiki.openSite', () => {
 		siteManager.open();
@@ -155,10 +163,11 @@ export function activate(context: vscode.ExtensionContext) {
 		// Refresh tree and sync extensions on any workspaceWiki.* setting change
 		if (event.affectsConfiguration('workspaceWiki')) {
 			syncOpenWithToSupportedExtensions();
-			treeProvider.refresh();
-			siteManager.refresh();
+			refresh();
 		}
 	});
+
+	const foldersChangeListener = vscode.workspace.onDidChangeWorkspaceFolders(refresh);
 
 	// Reveal the currently active file when the tree becomes visible
 	const treeVisibilityListener = treeView.onDidChangeVisibility((e) => {
@@ -167,21 +176,16 @@ export function activate(context: vscode.ExtensionContext) {
 		}
 	});
 
-	// Initial reveal of active file
-	const initialRevealTimeout = setTimeout(() => {
-		revealActiveFile();
-	}, 1000); // Give time for the tree to be built
-
-	// Create disposable for initial timeout cleanup
-	const initialTimeoutDisposable = {
-		dispose: () => {
-			if (initialRevealTimeout) {
-				clearTimeout(initialRevealTimeout);
-			}
-		},
-	};
+	// Initial reveal of active file, once the tree holds every file
+	const initialRevealListener = treeSource.onDidChange(() => {
+		if (treeSource.complete) {
+			initialRevealListener.dispose();
+			revealActiveFile();
+		}
+	});
 
 	context.subscriptions.push(
+		output,
 		treeProvider,
 		treeView,
 		handleClickCommand,
@@ -191,8 +195,9 @@ export function activate(context: vscode.ExtensionContext) {
 		refreshCommand,
 		editorChangeListener,
 		configurationChangeListener,
+		foldersChangeListener,
 		treeVisibilityListener,
-		initialTimeoutDisposable,
+		initialRevealListener,
 		siteManager,
 		openSiteCommand,
 		openInSiteCommand,

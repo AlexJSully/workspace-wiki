@@ -100,12 +100,19 @@ export interface SearchResult {
 	ranges: [number, number][];
 }
 
-/** Messages the host sends to the webview. */
+/**
+ * Messages the host sends to the webview. `init` carries the part of the tree loaded so far, and each
+ * `tree` replaces it until one is `complete`. Until then, `home` names the page the home route
+ * shows. A `goto` answering a link carries the page the link was on.
+ */
 export type HostToView =
-	| { type: 'init'; site: SiteInfo; tree: SiteNode[]; route?: SiteRoute }
+	| { type: 'init'; site: SiteInfo; tree: SiteNode[]; complete: boolean; home?: string; route?: SiteRoute }
+	| { type: 'tree'; tree: SiteNode[]; complete: boolean }
+	| { type: 'site'; site: SiteInfo }
 	| { type: 'page'; page: PageData; fragment?: string }
 	| { type: 'pageError'; uri: string; message: string }
-	| { type: 'goto'; uri: string; fragment?: string }
+	| { type: 'goto'; uri: string; fragment?: string; fromUri?: string }
+	| { type: 'searchPending'; query: string }
 	| { type: 'searchResults'; query: string; results: SearchResult[] };
 
 /** Messages the webview sends to the host. */
@@ -113,6 +120,8 @@ export type ViewToHost =
 	| { type: 'ready' }
 	| { type: 'navigate'; uri: string; fragment?: string }
 	| { type: 'title'; title: string }
+	/** The home route shows no page: the landing page, or the wait for one. */
+	| { type: 'landing' }
 	| { type: 'openLink'; href: string; fromUri: string; newTab: boolean }
 	| { type: 'openExternal'; url: string; integrated: boolean }
 	| { type: 'openOriginal'; uri: string; mode: 'preview' | 'editor' }

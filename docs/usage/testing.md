@@ -75,6 +75,7 @@ The harness reads URL parameters:
 | `customCss` | `1`                                  | Loads a fixture user stylesheet                   |
 | `logo`      | `0`                                  | Sends no logo                                     |
 | `page`      | A workspace-relative path            | Opens on that page, as **Open in Wiki Site** does |
+| `stream`    | `1`                                  | No tree; a search gets only `searchPending`       |
 
 Specs drive it through four commands: `cy.openSite(params)`, `cy.hostSends(message)` to play a host message, `cy.hostReceived(type)` to read what the webview posted (it retries with the assertions chained after it), and `cy.a11yCheck()` to run axe. `byTestId(id)` builds a `[data-testid]` selector.
 
@@ -84,6 +85,7 @@ Specs drive it through four commands: `cy.openSite(params)`, `cy.hostSends(messa
 | [`rendering.cy.ts`](../../cypress/e2e/rendering.cy.ts)             | Markdown, outline, code, Mermaid, images, HTML, binaries, sanitizing, live reload     |
 | [`links.cy.ts`](../../cypress/e2e/links.cy.ts)                     | Left, middle, Ctrl and double clicks, anchors, open buttons, right-click menu context |
 | [`search.cy.ts`](../../cypress/e2e/search.cy.ts)                   | Suggestions, results, highlighting, shortcuts                                         |
+| [`streaming.cy.ts`](../../cypress/e2e/streaming.cy.ts)             | Page before the tree, growing navigation, focus and scroll, early search              |
 | [`branding-themes.cy.ts`](../../cypress/e2e/branding-themes.cy.ts) | Logo, name, the four themes, high contrast, custom stylesheets                        |
 | [`accessibility.cy.ts`](../../cypress/e2e/accessibility.cy.ts)     | axe on pages in every theme, search results, and the landing page                     |
 

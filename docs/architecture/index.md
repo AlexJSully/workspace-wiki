@@ -14,7 +14,8 @@ The same rule shapes how paths are handled. `Uri.fsPath` carries no scheme infor
 
 - **[Scanner](../../src/scanner/workspaceScanner.ts)**: Discovers documentation files using `workspace.findFiles`, searching both supported extensions and `includeGlobs` patterns, applies exclude patterns, hidden-file and depth filters, and returns deduplicated URIs.
 - **[Ignore Index](../../src/scanner/gitignore.ts)**: Resolves `.gitignore` rules across every workspace folder, including nested files and negation patterns, and reports whether a URI is ignored.
-- **[Tree Provider](../../src/tree/treeProvider.ts)**: Implements VS Code's `TreeDataProvider` interface, builds hierarchical tree structure, applies ordering rules, manages node mapping for sync.
+- **[Tree Source](../../src/tree/wikiTreeSource.ts)**: Loads the tree once for the sidebar and the Wiki Site, and publishes it as it grows.
+- **[Tree Provider](../../src/tree/treeProvider.ts)**: Implements VS Code's `TreeDataProvider` interface over the tree source, and manages node mapping for sync.
 - **[Tree Builder](../../src/tree/buildTree.ts)**: Constructs hierarchical tree from flat file list, calculates common base path, sorts nodes, handles folder/file relationships.
 - **[Preview Controller](../../src/controllers/previewController.ts)**: Handles file opening with double-click detection (500ms threshold), manages preview vs editor modes, respects `openWith` configuration.
 - **[Configuration Utilities](../../src/utils/configUtils.ts)**: Provides typed access to extension settings with default values.
@@ -56,13 +57,15 @@ src/
 │   ├── index.ts
 │   ├── buildTree.ts          # Tree construction, sorting
 │   ├── loadWikiTree.ts       # Scan plus build with the configured sort and acronyms; publishes the indexed-files context key
-│   └── treeProvider.ts       # VS Code TreeDataProvider implementation
+│   ├── treeProvider.ts       # VS Code TreeDataProvider implementation
+│   └── wikiTreeSource.ts     # The loaded tree the sidebar and Wiki Site share
 ├── types/
 │   ├── index.ts
 │   ├── treeNode.ts           # TreeNode interface
 │   └── workspaceLike.ts      # Injected workspace API, including file reads
 └── utils/
     ├── index.ts
+    ├── concurrency.ts        # Limits how many file reads run at once
     ├── configUtils.ts        # Configuration access
     ├── fileUtils.ts          # Path utilities
     └── textUtils.ts          # Front matter parsing, title normalization
@@ -83,7 +86,7 @@ src/
 ```mermaid
 flowchart TB
     accTitle: Workspace Wiki Extension Architecture
-    accDescr: Shows the relationships between the main modules - Extension activation, Scanner, Tree Provider, Wiki Site, Controllers, Utilities, and the VS Code API they all interact with.
+    accDescr: Shows the relationships between the main modules - Extension activation, Scanner, the Tree Source shared by the Tree Provider and the Wiki Site, Controllers, Utilities, and the VS Code API they all interact with.
     subgraph Extension["Extension (src/extension.ts)"]
         A[activate]
         B[Command Registration]
@@ -99,6 +102,7 @@ flowchart TB
 
     subgraph Tree["Tree (src/tree/)"]
         H[WorkspaceWikiTreeProvider]
+        X[WikiTreeSource]
         I[buildTree]
         J[sortNodes]
         K[Node Mapping]
@@ -134,7 +138,8 @@ flowchart TB
     B --> S
     C --> R
 
-    H --> D
+    H --> X
+    X --> D
     D --> E
     E --> F
     F --> G
@@ -153,7 +158,7 @@ flowchart TB
     N --> S
 
     A --> V
-    V --> I
+    V --> X
     V --> W
     W --> V
     V --> M
@@ -176,6 +181,7 @@ sequenceDiagram
     participant Extension
     participant Scanner
     participant TreeProvider
+    participant TreeSource as WikiTreeSource
     participant TreeView
     participant Controller
 
@@ -186,13 +192,17 @@ sequenceDiagram
     VSCode->>TreeView: Create tree view
 
     TreeView->>TreeProvider: getChildren()
-    TreeProvider->>Scanner: scanWorkspaceDocs()
+    TreeProvider->>TreeSource: load()
+    TreeSource->>Scanner: scanWorkspaceDocs()
     Scanner->>VSCode: workspace.findFiles()
     VSCode-->>Scanner: File URIs
-    Scanner-->>TreeProvider: Filtered URIs
-    TreeProvider->>TreeProvider: buildTree(uris)
-    TreeProvider-->>TreeView: TreeItems
-    TreeView-->>User: Display tree
+    Scanner-->>TreeSource: Filtered URIs
+    loop until the tree is complete
+        TreeSource->>TreeSource: buildTree(uris loaded so far)
+        TreeSource-->>TreeProvider: onDidChange
+        TreeProvider-->>TreeView: TreeItems
+        TreeView-->>User: Display tree
+    end
 
     User->>TreeView: Click file
     TreeView->>Controller: handleFileClick(uri)

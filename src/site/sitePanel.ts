@@ -1,14 +1,22 @@
-import { flattenFiles } from '@site/webview/helpers';
-import { loadWikiTree } from '@tree/loadWikiTree';
+import { buildPatterns, readSettings } from '@scanner';
+import { buildTree } from '@tree/buildTree';
+import { WikiTreeSource } from '@tree/wikiTreeSource';
 import type { TreeNode, WorkspaceLike } from '@types';
-import { getFileName, resolveSettingPath } from '@utils';
+import { getFileName, isReadmeFile, matchesGlobPattern, resolveSettingPath } from '@utils';
 import * as vscode from 'vscode';
 import { type SiteBranding, findSiteBranding } from './branding';
 import { type LinkTarget, containingFolder, resolveDocLink } from './links';
-import { parseSiteContext } from './messages';
-import { EXTERNAL_SCHEMES, SITE_VIEW_TYPE, type SiteInfo, type SiteRoute, type SiteTheme } from './protocol';
+import { parseSiteContext, toSiteNode } from './messages';
+import {
+	EXTERNAL_SCHEMES,
+	SITE_VIEW_TYPE,
+	type SiteInfo,
+	type SiteNode,
+	type SiteRoute,
+	type SiteTheme,
+} from './protocol';
 import { SearchIndex } from './search';
-import { WikiSiteTab } from './siteTab';
+import { WikiSiteTab, showFailure } from './siteTab';
 
 /** Themes the `workspaceWiki.site.theme` setting accepts. */
 const SITE_THEMES: readonly SiteTheme[] = ['vscode', 'paper', 'slate', 'lagoon'];
@@ -36,39 +44,55 @@ export interface OpenSiteOptions {
 /**
  * Owns every Wiki Site tab: the shared tree, the search index, and the site settings they render.
  *
- * The tree is loaded once and shared, through the same {@link loadWikiTree} the sidebar uses, so
- * the site always shows the documents, order, and titles the sidebar does.
+ * The tree comes from the same {@link WikiTreeSource} the sidebar uses, so the site always shows the
+ * documents, order, and titles the sidebar does. Tabs open before it is complete and grow with it.
  *
  * Every URI the webview can make the host act on, through a message or a right-click command, is
- * checked here: a page must be in the wiki tree, and any other file must sit inside a workspace folder.
+ * checked here: a page must be in the wiki tree, or have been opened by the extension itself while the
+ * tree loaded, and any other file must sit inside a workspace folder.
  */
 export class WikiSiteManager implements vscode.Disposable {
 	private readonly tabs = new Set<WikiSiteTab>();
-	private tree: Promise<TreeNode[]> | undefined;
-	private docs = new Map<string, TreeNode>();
+	/** Pages the extension itself opened while the tree loaded, by `uri.toString()`; served until the tree is reloaded. */
+	private readonly opened = new Set<string>();
 	private branding: Promise<SiteBranding> | undefined;
+	/** The load the newest {@link refresh} started. */
+	private refreshing: Promise<TreeNode[]> | undefined;
+	private logo: vscode.Uri | undefined;
 	private readonly searchIndex: SearchIndex;
+	private readonly sourceListener: vscode.Disposable;
 
 	/**
 	 * @param extensionUri The extension's install location, holding the webview bundle and icon
 	 * @param workspace The workspace API used to discover and read documents
+	 * @param source The tree to show; the extension shares one with the sidebar
+	 * @param log Receives how long opening a page and building the search index took
 	 */
 	constructor(
 		readonly extensionUri: vscode.Uri,
 		readonly workspace: WorkspaceLike,
+		private readonly source: WikiTreeSource = new WikiTreeSource(workspace),
+		readonly log?: (message: string) => void,
 	) {
 		this.searchIndex = new SearchIndex((uri) => workspace.fs.readFile(uri));
+		this.sourceListener = source.onDidChange(() => this.onTreeChange());
 	}
 
 	/**
 	 * Opens the site, or reveals the tab already open.
 	 *
-	 * @param target A page to show; the home page when omitted
+	 * @param target A page to show; when omitted, a new tab shows the home page and an open one stays as it is
 	 * @param options Whether to open another tab, and in which editor group
 	 * @returns The tab showing the site
 	 */
 	open(target?: vscode.Uri, options: OpenSiteOptions = {}): WikiSiteTab {
 		const route: SiteRoute | undefined = target ? { kind: 'page', uri: target.toString() } : undefined;
+		if (target) {
+			this.source.target = target;
+			if (!this.source.complete) {
+				this.opened.add(target.toString());
+			}
+		}
 		const existing = options.newTab ? undefined : [...this.tabs].pop();
 		if (existing) {
 			existing.reveal(route);
@@ -93,7 +117,14 @@ export class WikiSiteManager implements vscode.Disposable {
 		const tab = new WikiSiteTab(this, panel, route);
 		this.tabs.add(tab);
 		panel.onDidDispose(() => this.closeTab(tab));
-		void this.applyTabIcon(panel);
+		void this.applyBranding(tab);
+		if (this.source.complete) {
+			if (this.tabs.size === 1) {
+				void this.buildIndex();
+			}
+		} else {
+			this.getTree().catch((error) => showFailure('load the wiki', error));
+		}
 		return tab;
 	}
 
@@ -103,16 +134,35 @@ export class WikiSiteManager implements vscode.Disposable {
 	}
 
 	/**
-	 * Drops the cached tree, logo, and search text, then re-sends every tab its site so it shows the
-	 * current documents and settings.
+	 * Loads the tree, logo, and search text again, and re-sends every tab its site once the tree is
+	 * loaded, so it shows the current documents and settings. Of several refreshes during one
+	 * load, only the newest re-sends or reports a failure.
 	 */
 	refresh(): void {
-		this.tree = undefined;
+		this.source.refresh();
 		this.branding = undefined;
-		for (const tab of this.tabs) {
-			void tab.sendInit();
-			void this.applyTabIcon(tab.panel);
+		if (this.tabs.size === 0) {
+			this.opened.clear();
+			return;
 		}
+		const opened = [...this.opened];
+		this.tabs.forEach((tab) => void this.applyBranding(tab));
+		const refreshing = this.getTree();
+		this.refreshing = refreshing;
+		refreshing.then(
+			() => {
+				if (this.refreshing !== refreshing) {
+					return;
+				}
+				opened.forEach((uri) => this.opened.delete(uri));
+				this.tabs.forEach((tab) => void tab.sendInit());
+			},
+			(error) => {
+				if (this.refreshing === refreshing) {
+					showFailure('load the wiki', error);
+				}
+			},
+		);
 	}
 
 	/**
@@ -122,44 +172,53 @@ export class WikiSiteManager implements vscode.Disposable {
 	 * @param uri The saved document
 	 */
 	async handleSave(uri: vscode.Uri): Promise<void> {
-		const node = this.docs.get(uri.toString());
-		if (!node) {
-			return;
-		}
-		await this.searchIndex.update(node);
-		await Promise.all([...this.tabs].map((tab) => tab.reloadIfShowing(uri.toString())));
+		const node = this.source.files.get(uri.toString());
+		await Promise.all([
+			node && this.searchIndex.update(node),
+			...[...this.tabs].map((tab) => tab.reloadIfShowing(uri.toString())),
+		]);
 	}
 
 	/**
-	 * Loads the wiki tree, sharing one load between every tab until the next {@link refresh}.
+	 * Loads the wiki tree, sharing one load between every tab and the sidebar until the next {@link refresh}.
 	 *
 	 * @returns The tree's roots
 	 */
 	getTree(): Promise<TreeNode[]> {
-		if (!this.tree) {
-			const loading: Promise<TreeNode[]> = loadWikiTree(this.workspace).then((tree) => {
-				// A refresh during the load started a newer one; only the newest may set the page index.
-				if (this.tree === loading) {
-					const files = flattenFiles(tree);
-					this.docs = new Map(files.map((node) => [node.uri.toString(), node]));
-					this.searchIndex.setFiles(files);
-				}
-				return tree;
-			});
-			this.tree = loading;
-		}
-		return this.tree;
+		return this.source.load();
 	}
 
 	/**
-	 * Looks a page up by URI.
+	 * The part of the tree loaded so far, as the webview receives it.
+	 *
+	 * @returns The nodes, and whether they are all of them
+	 */
+	treeState(): { tree: SiteNode[]; complete: boolean } {
+		return { tree: this.source.tree.map(toSiteNode), complete: this.source.complete };
+	}
+
+	/**
+	 * Looks a page up by URI, waiting for the complete tree unless the page is already in it or the
+	 * extension itself opened it.
 	 *
 	 * @param uri `uri.toString()` of the page
-	 * @returns The page's node, or undefined when it is not in the wiki
+	 * @returns The page's node, or undefined when it is neither
 	 */
 	async findDoc(uri: string): Promise<TreeNode | undefined> {
+		const known = this.source.files.get(uri);
+		if (known) {
+			return known;
+		}
+		if (this.opened.has(uri)) {
+			return this.readOpened(vscode.Uri.parse(uri));
+		}
 		await this.getTree();
-		return this.docs.get(uri);
+		return this.source.files.get(uri);
+	}
+
+	/** Whether a search answers at once, rather than after the tree and then the search index are built. */
+	get searchReady(): boolean {
+		return this.source.complete && this.searchIndex.ready;
 	}
 
 	/**
@@ -218,11 +277,14 @@ export class WikiSiteManager implements vscode.Disposable {
 				if (newTab) {
 					this.open(target.node.uri, { newTab: true });
 				} else {
-					tab.post({ type: 'goto', uri: target.node.uri.toString(), fragment: target.fragment });
+					tab.post({ type: 'goto', uri: target.node.uri.toString(), fragment: target.fragment, fromUri });
 				}
 				return;
 			case 'file':
-				await vscode.commands.executeCommand('vscode.open', target.uri);
+				// The reader may have moved on or closed the tab while the tree loaded, and a file takes the focus.
+				if (tab.currentUri === fromUri) {
+					await vscode.commands.executeCommand('vscode.open', target.uri);
+				}
 				return;
 		}
 	}
@@ -271,16 +333,15 @@ export class WikiSiteManager implements vscode.Disposable {
 	 * Builds the site settings for a tab.
 	 *
 	 * @param webview The tab's webview, which converts workspace URIs to ones it may load
-	 * @returns The site name, logo, theme, and custom stylesheets
+	 * @returns The site name, theme, custom stylesheets, and the logo once it is found
 	 */
-	async siteInfo(webview: vscode.Webview): Promise<SiteInfo> {
+	siteInfo(webview: vscode.Webview): SiteInfo {
 		const config = this.workspace.getConfiguration?.('workspaceWiki');
 		const theme = config?.get('site.theme');
 		const customCss = config?.get('site.customCss');
 		const root = this.folders[0]?.uri;
 
 		const stylesheets = root && Array.isArray(customCss) ? customCss : [];
-		const { logo } = await this.getBranding();
 		return {
 			name: this.siteName(),
 			theme: SITE_THEMES.includes(theme) ? theme : 'vscode',
@@ -288,7 +349,7 @@ export class WikiSiteManager implements vscode.Disposable {
 				.map((path) => (root && typeof path === 'string' ? resolveSettingPath(root, path) : undefined))
 				.filter((uri): uri is vscode.Uri => uri !== undefined)
 				.map((uri) => webview.asWebviewUri(uri).toString()),
-			logoSrc: logo ? webview.asWebviewUri(logo).toString() : undefined,
+			logoSrc: this.logo ? webview.asWebviewUri(this.logo).toString() : undefined,
 		};
 	}
 
@@ -312,8 +373,9 @@ export class WikiSiteManager implements vscode.Disposable {
 		return containingFolder(uri, this.folders);
 	}
 
-	/** Closes every tab. */
+	/** Closes every tab and stops following the tree. */
 	dispose(): void {
+		this.sourceListener.dispose();
 		for (const tab of [...this.tabs]) {
 			tab.panel.dispose();
 		}
@@ -338,18 +400,92 @@ export class WikiSiteManager implements vscode.Disposable {
 		if (!from) {
 			return undefined;
 		}
-		const target = resolveDocLink(href, from.uri, this.docs, this.folders);
+		let target = resolveDocLink(href, from.uri, this.source.files, this.folders);
+		if (target.kind === 'file' && !this.source.complete) {
+			// It may be a page the tree has not reached yet.
+			await this.getTree();
+			target = resolveDocLink(href, from.uri, this.source.files, this.folders);
+		}
 		return target.kind === 'file' && !this.workspaceFolderOf(target.uri) ? undefined : target;
 	}
 
-	/** Forgets a closed tab, and with the last one the tree and search text it was holding. */
+	/** Forgets a closed tab and the page it was on, and with the last one the search text it was holding. */
 	private closeTab(tab: WikiSiteTab): void {
 		this.tabs.delete(tab);
+		tab.currentUri = undefined;
 		if (this.tabs.size === 0) {
-			this.tree = undefined;
-			this.docs = new Map();
-			this.searchIndex.setFiles([]);
+			void this.searchIndex.setFiles([]);
 		}
+	}
+
+	/**
+	 * Finds the only README at the top of a single-folder workspace, so the home page can show before the
+	 * tree is loaded.
+	 *
+	 * @returns Its `uri.toString()`, or undefined when the home page is the tree's to decide
+	 */
+	async findReadme(): Promise<string | undefined> {
+		const [root, ...others] = this.folders;
+		if (this.source.complete || !root || others.length > 0) {
+			return undefined;
+		}
+		const { supportedExtensions, includeGlobs, excludeGlobs, showIgnoredFiles } = readSettings(this.workspace);
+		let entries: [string, vscode.FileType][];
+		try {
+			entries = await this.workspace.fs.readDirectory(root.uri);
+		} catch (error) {
+			showFailure('list the workspace folder', error);
+			return undefined;
+		}
+		// The type is a bit mask, since a link to a folder is both.
+		const files = entries.filter(([, type]) => !(type & vscode.FileType.Directory));
+		const [readme, ...rest] = files.map(([name]) => name).filter(isReadmeFile);
+		if (
+			!readme ||
+			rest.length > 0 ||
+			!matchesGlobPattern(`/${readme}`, buildPatterns(supportedExtensions, includeGlobs)) ||
+			(!showIgnoredFiles && [readme, `/${readme}`].some((path) => matchesGlobPattern(path, excludeGlobs)))
+		) {
+			return undefined;
+		}
+		const uri = vscode.Uri.joinPath(root.uri, readme).toString();
+		this.opened.add(uri);
+		return uri;
+	}
+
+	/**
+	 * Builds the node of a page the extension opened, which the tree does not hold.
+	 *
+	 * @param uri The page
+	 * @returns Its node, or undefined when it is outside the workspace
+	 */
+	private async readOpened(uri: vscode.Uri): Promise<TreeNode | undefined> {
+		if (!this.workspaceFolderOf(uri)) {
+			return undefined;
+		}
+		const acronyms = this.workspace.getConfiguration?.('workspaceWiki').get('acronymCasing') || [];
+		const [node] = await buildTree([uri], undefined, acronyms);
+		return { ...node, path: this.workspace.asRelativePath(uri, false) };
+	}
+
+	private onTreeChange(): void {
+		if (this.tabs.size === 0) {
+			return;
+		}
+		const state = this.treeState();
+		for (const tab of this.tabs) {
+			tab.post({ type: 'tree', ...state });
+		}
+		if (state.complete) {
+			void this.buildIndex();
+		}
+	}
+
+	private async buildIndex(): Promise<void> {
+		const started = performance.now();
+		const files = [...this.source.files.values()];
+		await this.searchIndex.setFiles(files);
+		this.log?.(`Read ${files.length} documents for search in ${Math.round(performance.now() - started)} ms.`);
 	}
 
 	private getBranding(): Promise<SiteBranding> {
@@ -363,14 +499,21 @@ export class WikiSiteManager implements vscode.Disposable {
 	}
 
 	/**
-	 * Sets a tab's icon: the workspace's tab icon when it has one, otherwise the Workspace Wiki icon in
-	 * its light- and dark-theme colours.
+	 * Sends a tab its logo and sets its icon: the workspace's tab icon when it has one, otherwise the
+	 * Workspace Wiki icon in its light- and dark-theme colours.
 	 *
-	 * @param panel The tab
+	 * @param tab The tab
 	 */
-	private async applyTabIcon(panel: vscode.WebviewPanel): Promise<void> {
-		const { tabIcon } = await this.getBranding();
-		panel.iconPath = tabIcon ?? {
+	private async applyBranding(tab: WikiSiteTab): Promise<void> {
+		const branding = this.getBranding();
+		const { logo, tabIcon } = await branding;
+		// A refresh may have replaced the logo, or the reader closed the tab, during the search for it.
+		if (this.branding !== branding || !this.tabs.has(tab)) {
+			return;
+		}
+		this.logo = logo;
+		tab.post({ type: 'site', site: this.siteInfo(tab.panel.webview) });
+		tab.panel.iconPath = tabIcon ?? {
 			light: vscode.Uri.joinPath(this.extensionUri, 'media', 'icon-light.svg'),
 			dark: vscode.Uri.joinPath(this.extensionUri, 'media', 'icon-dark.svg'),
 		};

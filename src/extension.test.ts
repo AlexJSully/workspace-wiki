@@ -3,6 +3,7 @@
  * Tests only what is exported from extension.ts (activate, deactivate)
  */
 import { WikiSiteManager } from '@site/sitePanel';
+import { WikiTreeSource } from '@tree/wikiTreeSource';
 import { activate, deactivate } from './extension';
 import { createMockUri } from './test/mocks';
 
@@ -153,6 +154,33 @@ describe('extension', () => {
 				// Looked up by URI, not by a path string.
 				expect(provider.findNodeByUri).toHaveBeenCalledWith(activeUri);
 				expect(treeView.reveal).toHaveBeenCalled();
+			});
+
+			it('reveals the file active at start-up when the tree first completes, however long that takes', async () => {
+				const vscode = require('vscode');
+				const { WorkspaceWikiTreeProvider } = require('./tree/treeProvider');
+				vscode.window.activeTextEditor = { document: { uri: createMockUri('/workspace-root/docs/guide.md') } };
+				const { provider, treeView } = activateAndCaptureRevealHandler({
+					autoReveal: true,
+					autoRevealDelay: 0,
+				});
+				provider.findNodeByUri.mockReturnValue({ label: 'Guide' });
+				const source: WikiTreeSource = WorkspaceWikiTreeProvider.mock.calls[0][4];
+				// More documents than the first batch holds, so the tree grows before it completes.
+				const uris = Array.from({ length: 60 }, (_, index) => createMockUri(`/workspace-root/${index}.md`));
+				jest.spyOn(vscode.workspace, 'findFiles').mockResolvedValue(uris);
+				const reveals: [boolean, number][] = [];
+				source.onDidChange(() => reveals.push([source.complete, treeView.reveal.mock.calls.length]));
+
+				await source.load();
+				source.refresh();
+				await source.load();
+
+				expect(reveals).toEqual([
+					[false, 0],
+					[true, 1],
+					[true, 1],
+				]);
 			});
 
 			it('ignores an active file whose extension is not supported', () => {
@@ -308,6 +336,7 @@ describe('extension', () => {
 				vscode.TreeItem,
 				vscode.TreeItemCollapsibleState,
 				vscode.EventEmitter,
+				expect.any(WikiTreeSource),
 			);
 		});
 	});
@@ -339,6 +368,17 @@ describe('extension', () => {
 			const { managers } = activateSite();
 
 			expect(managers).toHaveLength(1);
+		});
+
+		it('gives the site the tree source the sidebar uses', async () => {
+			const { WorkspaceWikiTreeProvider } = require('./tree/treeProvider');
+			const { managers } = activateSite();
+			const source: WikiTreeSource = WorkspaceWikiTreeProvider.mock.calls[0][4];
+			const load = jest.spyOn(source, 'load').mockResolvedValue([]);
+
+			await managers[0].getTree();
+
+			expect(load).toHaveBeenCalledTimes(1);
 		});
 
 		it('opens the site home page', () => {
@@ -380,6 +420,14 @@ describe('extension', () => {
 			expect(refresh).not.toHaveBeenCalled();
 
 			onChange({ affectsConfiguration: (section: string) => section === 'workspaceWiki' });
+			expect(refresh).toHaveBeenCalledTimes(1);
+		});
+
+		it('refreshes the site when a workspace folder is added or removed', () => {
+			const { vscode, refresh } = activateSite();
+
+			vscode.workspace.onDidChangeWorkspaceFolders.mock.calls[0][0]();
+
 			expect(refresh).toHaveBeenCalledTimes(1);
 		});
 

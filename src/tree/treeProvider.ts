@@ -2,46 +2,57 @@ import { DEFAULT_OPEN_WITH, validateOpenWith } from '@controllers';
 import { TreeNode, WorkspaceLike } from '@types';
 import { getFileExtension } from '@utils';
 import * as vscode from 'vscode';
-import { loadWikiTree } from './loadWikiTree';
+import { WikiTreeSource } from './wikiTreeSource';
 
 /**
  * Supplies the Workspace Wiki view with tree items.
  *
- * Implements VS Code's `TreeDataProvider` contract. A root-level `getChildren` rescans the
- * workspace, rebuilds the tree, and reindexes every node by `uri.toString()`; expanding a folder
- * reads from that already-built tree without touching the file system.
+ * Implements VS Code's `TreeDataProvider` contract over a {@link WikiTreeSource}. Each time the source's
+ * tree is replaced, every node is reindexed by `uri.toString()` and VS Code asks for the root again;
+ * expanding a folder reads from that already-built tree without touching the file system.
  */
 export class WorkspaceWikiTreeProvider {
 	private _onDidChangeTreeData: any;
-	/** Event VS Code subscribes to; `refresh()` fires it to request a rebuild. */
+	/** Event VS Code subscribes to; fired when the tree is replaced, and by `refresh()` to request a rebuild. */
 	readonly onDidChangeTreeData: any;
 	private workspace: WorkspaceLike;
 	private TreeItem: any;
 	private CollapsibleState: any;
-	private treeData: TreeNode[] = [];
 	/** Nodes keyed by `uri.toString()`, the only stable identity across file system providers. */
 	private nodeMap: Map<string, TreeNode> = new Map();
-	private nodeMapBuilt: boolean = false;
+	private readonly sourceListener: vscode.Disposable;
 
 	/**
 	 * @param workspace The workspace API used to discover and read documents
 	 * @param TreeItem The `vscode.TreeItem` constructor
 	 * @param CollapsibleState The `vscode.TreeItemCollapsibleState` enum
 	 * @param EventEmitter The `vscode.EventEmitter` constructor
+	 * @param source The tree to show; the extension shares one with the Wiki Site
 	 */
-	constructor(workspace: WorkspaceLike, TreeItem: any, CollapsibleState: any, EventEmitter: any) {
+	constructor(
+		workspace: WorkspaceLike,
+		TreeItem: any,
+		CollapsibleState: any,
+		EventEmitter: any,
+		private readonly source: WikiTreeSource = new WikiTreeSource(workspace),
+	) {
 		this.workspace = workspace;
 		this.TreeItem = TreeItem;
 		this.CollapsibleState = CollapsibleState;
 		this._onDidChangeTreeData = new EventEmitter();
 		this.onDidChangeTreeData = this._onDidChangeTreeData.event;
+		this.sourceListener = source.onDidChange(() => {
+			this.nodeMap.clear();
+			this.buildNodeMap(source.tree);
+			this._onDidChangeTreeData.fire(undefined);
+		});
 	}
 
 	/**
 	 * Returns the tree items to display under an element, or the root tree when no element is given.
 	 *
 	 * @param element The parent tree item, or undefined for the root level
-	 * @returns Promise resolving to the child tree items (rebuilds the tree and node map at the root)
+	 * @returns Promise resolving to the child tree items; at the root, once the source has some
 	 */
 	async getChildren(element?: any): Promise<any[]> {
 		if (element && (element as any).treeNode) {
@@ -50,15 +61,19 @@ export class WorkspaceWikiTreeProvider {
 			return (node.children || []).map((child) => this.createTreeItem(child));
 		}
 
-		// Root level - build hierarchical tree structure
-		this.treeData = await loadWikiTree(this.workspace);
+		// Root level - wait for the first documents, or for a complete tree that has none
+		const loaded = this.source.load();
+		if (!this.source.complete && this.source.files.size === 0) {
+			const grown = new Promise<void>((resolve) => {
+				const listener = this.source.onDidChange(() => {
+					listener.dispose();
+					resolve();
+				});
+			});
+			await Promise.race([loaded, grown]);
+		}
 
-		// Clear existing map and rebuild immediately for consistency
-		this.nodeMap.clear();
-		this.buildNodeMap(this.treeData);
-		this.nodeMapBuilt = true;
-
-		return this.treeData.map((node) => this.createTreeItem(node));
+		return this.source.tree.map((node) => this.createTreeItem(node));
 	}
 
 	/**
@@ -110,6 +125,8 @@ export class WorkspaceWikiTreeProvider {
 				: this.CollapsibleState.None;
 
 		const item = new this.TreeItem(node.title, collapsibleState);
+		// Keeps open folders open when a larger tree replaces this one.
+		item.id = node.uri.toString();
 
 		// Use description from front matter if available, otherwise fallback to path
 		item.tooltip = node.description || node.path;
@@ -187,12 +204,10 @@ export class WorkspaceWikiTreeProvider {
 	}
 
 	/**
-	 * Clears the cached node map and fires the change event so VS Code rebuilds the tree.
+	 * Drops the loaded tree and fires the change event so VS Code asks for a new one.
 	 */
 	refresh(): void {
-		// Clear node map flag to force rebuild on next access
-		this.nodeMapBuilt = false;
-		this.nodeMap.clear();
+		this.source.refresh();
 		this._onDidChangeTreeData.fire(undefined);
 	}
 
@@ -206,12 +221,6 @@ export class WorkspaceWikiTreeProvider {
 	 * @returns The matching file tree item, or undefined if not found
 	 */
 	findNodeByUri(uri: vscode.Uri): any | undefined {
-		// Ensure nodeMap is built before lookup
-		if (!this.nodeMapBuilt && this.treeData.length > 0) {
-			this.buildNodeMap(this.treeData);
-			this.nodeMapBuilt = true;
-		}
-
 		const node = this.nodeMap.get(uri.toString());
 		if (node && node.type === 'file') {
 			return this.createTreeItem(node);
@@ -220,8 +229,9 @@ export class WorkspaceWikiTreeProvider {
 		return undefined;
 	}
 
-	/** Disposes the tree-data change event emitter. */
+	/** Disposes the tree-data change event emitter and stops following the source. */
 	dispose(): void {
+		this.sourceListener.dispose();
 		// Clean up any resources if needed
 		if (this._onDidChangeTreeData && typeof this._onDidChangeTreeData.dispose === 'function') {
 			this._onDidChangeTreeData.dispose();

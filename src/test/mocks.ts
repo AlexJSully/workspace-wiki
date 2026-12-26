@@ -59,7 +59,7 @@ export interface MockWorkspaceFiles {
 	 * pattern already flattened to a string, so a `RelativePattern` cannot break a `String` predicate.
 	 */
 	files?: vscode.Uri[] | ((pattern: string, exclude?: vscode.GlobPattern | null) => vscode.Uri[]);
-	/** File contents keyed by `uri.toString()`; anything absent reads as missing. */
+	/** File contents keyed by `uri.toString()`, which `readDirectory` also lists; anything absent reads as missing. */
 	contents?: Record<string, string>;
 	/** Workspace roots; defaults to a single `/workspace-root`. */
 	folders?: vscode.Uri[];
@@ -107,6 +107,13 @@ export function createMockWorkspace(config: MockWorkspaceConfig = {}, files: Moc
 				}
 				return new TextEncoder().encode(content);
 			},
+			readDirectory: async (uri: vscode.Uri) => {
+				const names = Object.keys(contents)
+					.filter((key) => key.startsWith(`${uri.toString()}/`))
+					.map((key) => key.slice(uri.toString().length + 1));
+				const FILE = 1;
+				return names.filter((name) => !name.includes('/')).map((name) => [name, FILE]);
+			},
 		},
 		workspaceFolders: folders,
 		asRelativePath: (pathOrUri, _includeWorkspaceFolder) => {
@@ -126,6 +133,25 @@ export function createMockWorkspace(config: MockWorkspaceConfig = {}, files: Moc
 			get: (key: string) => config[key as keyof MockWorkspaceConfig],
 		}),
 	};
+}
+
+/**
+ * Holds a workspace's file searches, so a test can look at what happens before a scan ends.
+ *
+ * @param workspace The workspace, whose `findFiles` waits from now on
+ * @returns Releases the searches
+ */
+export function holdSearches(workspace: WorkspaceLike): () => void {
+	const { findFiles } = workspace;
+	let release = () => {};
+	const held = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	jest.spyOn(workspace, 'findFiles').mockImplementation(async (...args) => {
+		await held;
+		return findFiles(...args);
+	});
+	return release;
 }
 
 /**

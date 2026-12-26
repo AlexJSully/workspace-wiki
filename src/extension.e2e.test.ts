@@ -3,6 +3,9 @@
  * Tests real user interaction flows and workflows.
  */
 import { scanWorkspaceDocs } from '@scanner';
+import { WikiSiteManager } from '@site/sitePanel';
+import { WikiTreeSource } from '@tree/wikiTreeSource';
+import type { WorkspaceLike } from '@types';
 import * as assert from 'node:assert';
 import * as vscode from 'vscode';
 
@@ -453,6 +456,50 @@ describe('Wiki Site E2E', () => {
 			uri: readme.toString(),
 		});
 		await waitFor(siteTabs, (tabs) => tabs.length === 2);
+	});
+
+	it('opens a nested page before the tree finishes loading', async () => {
+		const [nested] = await vscode.workspace.findFiles('nested-structure-test/**/level-one.md', null, 1);
+		assert.ok(nested, 'Expected a nested Markdown fixture');
+		const extension = vscode.extensions.getExtension('alexjsully.workspace-wiki');
+		assert.ok(extension, 'Expected the extension to be installed');
+
+		// The real workspace, with its file searches held so the tree cannot finish until they are released.
+		let release = () => {};
+		const held = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const { workspace } = vscode;
+		const slowWorkspace: WorkspaceLike = {
+			fs: workspace.fs,
+			workspaceFolders: workspace.workspaceFolders,
+			getConfiguration: (section) => workspace.getConfiguration(section),
+			asRelativePath: (pathOrUri, includeFolder) => workspace.asRelativePath(pathOrUri, includeFolder),
+			findFiles: async (...args) => {
+				await held;
+				return workspace.findFiles(...args);
+			},
+		};
+		const source = new WikiTreeSource(slowWorkspace);
+		const manager = new WikiSiteManager(extension.extensionUri, slowWorkspace, source);
+
+		try {
+			manager.open(nested);
+			// The webview names its tab after a page once it has rendered it.
+			await waitFor(siteTabs, ([tab]) => tab?.label === 'Level One');
+			assert.strictEqual(source.complete, false, 'The page should be shown while the tree is loading');
+
+			release();
+			await waitFor(
+				() => source.complete,
+				(complete) => complete,
+			);
+			assert.ok(source.files.has(nested.toString()), 'The finished tree should hold the open page');
+			assert.strictEqual(siteTabs()[0]?.label, 'Level One', 'The page should still be shown');
+		} finally {
+			release();
+			manager.dispose();
+		}
 	});
 
 	it('copies the relative path of a page from the context menu', async () => {

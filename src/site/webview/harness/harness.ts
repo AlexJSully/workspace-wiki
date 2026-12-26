@@ -8,6 +8,7 @@
  * - `customCss=1`: load the fixture user stylesheet
  * - `logo=0`: send no logo
  * - `page`: a workspace-relative path to open on, as "Open in Wiki Site" does
+ * - `stream=1`: start with no tree, and answer a search only with `searchPending`; the spec sends the rest
  */
 import type { HostToView, SearchResult, SiteRoute, SiteTheme, ViewToHost } from '@site/protocol';
 import { searchDocs } from '@site/searchDocs';
@@ -44,6 +45,7 @@ document.body.classList.add(
 const tree = (TREES[params.get('fixture') ?? 'default'] ?? TREES.default)();
 const pageData = pages(location.origin);
 const ROOT = 'file:///workspace-root';
+const streaming = params.get('stream') === '1';
 
 const posted: ViewToHost[] = [];
 const listeners = new Set<(message: HostToView) => void>();
@@ -100,7 +102,8 @@ function handle(message: ViewToHost): void {
 					customCss: params.get('customCss') === '1' ? [`${location.origin}/fixtures/custom.css`] : [],
 					...(params.get('logo') !== '0' && { logoSrc: `${location.origin}/fixtures/logo.svg` }),
 				},
-				tree,
+				tree: streaming ? [] : tree,
+				complete: !streaming,
 				route,
 			});
 			return;
@@ -117,12 +120,16 @@ function handle(message: ViewToHost): void {
 		case 'openLink': {
 			const target = message.newTab ? undefined : resolve(message.href, message.fromUri);
 			if (target) {
-				deliver({ type: 'goto', ...target });
+				deliver({ type: 'goto', ...target, fromUri: message.fromUri });
 			}
 			return;
 		}
 		case 'search':
-			deliver({ type: 'searchResults', query: message.query, results: search(message.query) });
+			deliver(
+				streaming
+					? { type: 'searchPending', query: message.query }
+					: { type: 'searchResults', query: message.query, results: search(message.query) },
+			);
 			return;
 		default:
 			return;

@@ -1,6 +1,7 @@
 import { openInEditor, openInPreview } from '@controllers';
+import { findHomePage } from '@site/webview/helpers';
 import * as vscode from 'vscode';
-import { parseViewMessage, toSiteNode } from './messages';
+import { parseViewMessage } from './messages';
 import { loadPageContent } from './pageContent';
 import type { HostToView, PageData, SiteRoute, ViewToHost } from './protocol';
 import type { WikiSiteManager } from './sitePanel';
@@ -16,12 +17,29 @@ function createNonce(): string {
 	return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
+/**
+ * Tells the user about a failure the site cannot recover from by itself.
+ *
+ * @param action What failed, to follow "Workspace Wiki could not"
+ * @param error What was thrown
+ */
+export function showFailure(action: string, error: unknown): void {
+	const reason = error instanceof Error ? error.message : String(error);
+	void vscode.window.showErrorMessage(`Workspace Wiki could not ${action}: ${reason}`);
+}
+
 /** One Wiki Site tab: its webview document, and the messages between it and the host. */
 export class WikiSiteTab {
-	/** The page this tab last showed, so a save of that page re-renders it. */
-	private currentUri: string | undefined;
-	/** A route to show once the webview reports ready, set when the tab was opened on a page. */
+	/** The page this tab shows or is loading; undefined on the landing page and in search results. */
+	currentUri: string | undefined;
+	/** A route to send with the next `init`, set when the tab was opened, or shown again, on a page. */
 	private pendingRoute: SiteRoute | undefined;
+	/** The page the tab opened on, unless that is the home page of the complete tree. */
+	private openedOn: string | undefined;
+	private readonly created = performance.now();
+	private pageSent = false;
+	/** Kept from the start, since reading `panel.webview` throws once the tab is closed. */
+	private readonly webview: vscode.Webview;
 
 	/**
 	 * @param manager The manager owning this tab
@@ -34,13 +52,13 @@ export class WikiSiteTab {
 		route?: SiteRoute,
 	) {
 		this.pendingRoute = route;
-		panel.webview.html = this.renderHtml();
-		panel.webview.onDidReceiveMessage((raw) => {
+		this.openedOn = route?.kind === 'page' ? route.uri : undefined;
+		this.webview = panel.webview;
+		this.webview.html = this.renderHtml();
+		this.webview.onDidReceiveMessage((raw) => {
 			const message = parseViewMessage(raw);
 			if (message) {
-				void this.handleMessage(message).catch((error) =>
-					console.error('[WorkspaceWiki] Wiki Site message failed:', message.type, error),
-				);
+				this.handleMessage(message).catch((error) => showFailure('complete that action', error));
 			}
 		});
 	}
@@ -67,20 +85,22 @@ export class WikiSiteTab {
 	}
 
 	/**
-	 * Posts a message to the webview.
+	 * Posts a message to the webview, which drops it once the tab is closed.
 	 *
 	 * @param message The message
 	 */
 	post(message: HostToView): void {
-		void this.panel.webview.postMessage(message);
+		void this.webview.postMessage(message);
 	}
 
-	/** Sends the webview the site settings and tree, with any route the tab was opened on. */
+	/** Sends the webview the site settings and the tree loaded so far, with any route the tab was opened on. */
 	async sendInit(): Promise<void> {
-		const [tree, site] = await Promise.all([this.manager.getTree(), this.manager.siteInfo(this.panel.webview)]);
+		const home = this.pendingRoute ? undefined : await this.manager.findReadme();
+		this.openedOn ??= home;
 		const route = this.pendingRoute;
 		this.pendingRoute = undefined;
-		this.post({ type: 'init', site, tree: tree.map(toSiteNode), route });
+		const site = this.manager.siteInfo(this.webview);
+		this.post({ type: 'init', site, ...this.manager.treeState(), home, route });
 	}
 
 	/**
@@ -101,6 +121,9 @@ export class WikiSiteTab {
 				return;
 			case 'navigate':
 				await this.sendPage(message.uri, message.fragment);
+				return;
+			case 'landing':
+				this.currentUri = undefined;
 				return;
 			case 'title':
 				this.panel.title = message.title.trim() || this.manager.siteName();
@@ -126,6 +149,10 @@ export class WikiSiteTab {
 				return;
 			}
 			case 'search': {
+				this.currentUri = undefined;
+				if (!this.manager.searchReady) {
+					this.post({ type: 'searchPending', query: message.query });
+				}
 				const results = await this.manager.search(message.query);
 				this.post({ type: 'searchResults', query: message.query, results });
 				return;
@@ -134,16 +161,15 @@ export class WikiSiteTab {
 	}
 
 	private async sendPage(uri: string, fragment?: string): Promise<void> {
-		// Only wiki pages are served: a webview asking for any other URI does not get its contents.
-		const node = await this.manager.findDoc(uri);
-		if (!node) {
-			this.post({ type: 'pageError', uri, message: 'This page is not part of the wiki.' });
-			return;
-		}
-
 		this.currentUri = uri;
-		const webview = this.panel.webview;
 		try {
+			// Only pages `findDoc` knows are served: a webview asking for any other URI does not get its contents.
+			const node = await this.manager.findDoc(uri);
+			if (!node) {
+				this.post({ type: 'pageError', uri, message: 'This page is not part of the wiki.' });
+				return;
+			}
+
 			const { kind, content, language, truncated } = await loadPageContent(node.uri, (target) =>
 				this.manager.workspace.fs.readFile(target),
 			);
@@ -157,11 +183,18 @@ export class WikiSiteTab {
 				language,
 				truncated,
 				description: node.description,
-				resourceBase: webview.asWebviewUri(folder).toString(),
-				rootBase: webview.asWebviewUri(this.manager.workspaceFolderOf(node.uri) ?? folder).toString(),
-				fileSrc: kind === 'image' ? webview.asWebviewUri(node.uri).toString() : undefined,
+				resourceBase: this.webview.asWebviewUri(folder).toString(),
+				rootBase: this.webview.asWebviewUri(this.manager.workspaceFolderOf(node.uri) ?? folder).toString(),
+				fileSrc: kind === 'image' ? this.webview.asWebviewUri(node.uri).toString() : undefined,
 			};
 			this.post({ type: 'page', page, fragment });
+			if (!this.pageSent) {
+				this.pageSent = true;
+				// A page the reader picked, from the landing page for example, says nothing about opening.
+				if (uri === (this.openedOn ?? findHomePage(this.manager.treeState().tree)?.uri)) {
+					this.manager.log?.(`Sent the first page after ${Math.round(performance.now() - this.created)} ms.`);
+				}
+			}
 		} catch (error: unknown) {
 			const reason = error instanceof Error ? error.message : String(error);
 			this.post({ type: 'pageError', uri, message: `Could not read this file: ${reason}` });
@@ -169,7 +202,7 @@ export class WikiSiteTab {
 	}
 
 	private renderHtml(): string {
-		const webview = this.panel.webview;
+		const { webview } = this;
 		const nonce = createNonce();
 		const asset = (file: string) =>
 			webview.asWebviewUri(vscode.Uri.joinPath(this.manager.extensionUri, 'dist', 'webview', file)).toString();

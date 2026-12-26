@@ -8,7 +8,8 @@ The Scanner/Indexer is implemented in [`src/scanner/workspaceScanner.ts`](../../
 
 ## How It Works
 
-- Uses `workspace.findFiles` to locate files matching supported extensions (for example `.md`, `.markdown`, `.mdx`, `.txt`).
+- Uses `workspace.findFiles` to locate files matching supported extensions (for example `.md`, `.markdown`, `.mdx`, `.txt`). The searches run in parallel.
+- Tests every filter against the path below the workspace folder, so the folders a workspace sits in never hide its files.
 - Searches each `includeGlobs` pattern as well, so a file can be included by name (`doc.go`) without its extension being supported. A pattern containing no `/` is prefixed with `**/` by `toSearchGlob` from [`fileUtils.ts`](../../src/utils/fileUtils.ts), because `findFiles` would otherwise anchor it to the workspace root.
 - If Markdown or MDX is a supported extension, also scans for files named `README` (with no extension, case-insensitive) and treats them as Markdown.
 - Unless `showIgnoredFiles` is enabled, passes `excludeGlobs` to `findFiles` as its exclude argument and re-checks each result with `matchesGlobPattern` from [`fileUtils.ts`](../../src/utils/fileUtils.ts), then consults the ignore index for `.gitignore` rules.
@@ -46,21 +47,20 @@ Discovery searches each folder with a `RelativePattern` and additionally reads `
 
 ## Depth Calculation
 
-The scanner calculates file depth for the `maxSearchDepth` feature with `workspace.asRelativePath(uri, false)`, then counts the separators in the result. Depth is measured from the workspace folder that contains the file, so each root of a multi-root workspace is judged on its own terms.
+The scanner calculates file depth for the `maxSearchDepth` feature with `workspace.asRelativePath(uri, false)`, then counts the path segments in the result. Depth is measured from the workspace folder that contains the file, so each root of a multi-root workspace is judged on its own terms.
 
 ## Example
 
 ```ts
-// One search per configured extension, not a single combined pattern
-for (const ext of supportedExtensions) {
-	await workspace.findFiles(`**/*.${ext}`, '{**/node_modules/**,**/.git/**}');
-}
-// Additionally, if Markdown or MDX is supported, scan for README (no extension)
-const readmes = await workspace.findFiles('**/README', '{**/node_modules/**,**/.git/**}');
-// And one search per include pattern, normalized so a bare name matches at any depth
-for (const pattern of includeGlobs) {
-	await workspace.findFiles(toSearchGlob(pattern), '{**/node_modules/**,**/.git/**}');
-}
+const patterns = [
+	// One search per configured extension, not a single combined pattern
+	...supportedExtensions.map((ext) => `**/*.${ext}`),
+	// Additionally, if Markdown or MDX is supported, scan for README (no extension)
+	'**/README',
+	// And one search per include pattern, normalized so a bare name matches at any depth
+	...includeGlobs.map(toSearchGlob),
+];
+await Promise.all(patterns.map((pattern) => workspace.findFiles(pattern, '{**/node_modules/**,**/.git/**}')));
 ```
 
 ## Testing
@@ -80,16 +80,15 @@ See also: [Settings Manager](./settings.md)
 ```mermaid
 flowchart TD
 	accTitle: Scanner File Discovery Flow
-	accDescr: Shows the scanning process. The scanner reads configuration, builds an ignore index from the workspace .gitignore files unless showIgnoredFiles is enabled, then runs findFiles for each supported extension and each include glob. Every result is filtered the same way, by exclude glob, ignore index, hidden-file rule, and depth, and surviving files are deduplicated by URI before being returned.
+	accDescr: Shows the scanning process. The scanner reads configuration, then, in parallel, runs findFiles for each supported extension and each include glob and, unless showIgnoredFiles is enabled, builds an ignore index from the workspace .gitignore files. Every result is filtered the same way, by exclude glob, ignore index, hidden-file rule, and depth, and surviving files are deduplicated by URI before being returned.
 	A[Start Scan] --> B[Read Config]
 	B -->|Get supportedExtensions| C[Set Extension Patterns]
 	B -->|Get includeGlobs| H[Set Include Patterns]
 	B -->|Get excludeGlobs| D[Set Exclude Patterns]
 	B -->|Check showIgnoredFiles| E{Build ignore index?}
 	E -->|Yes| F[buildIgnoreIndex]
-	E -->|No| G[Find Files]
-	F --> G
-	C --> G
+	F --> S
+	C --> G[Find Files]
 	H --> G
 	D --> G
 	G -->|Pattern Matching| I[Get File URIs]

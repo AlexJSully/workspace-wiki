@@ -14,6 +14,28 @@ jest.mock(
 		 */
 		const createMockWebviewPanel = (viewType: string, title: string) => {
 			const disposeListeners: (() => void)[] = [];
+			let disposed = false;
+			const webview = {
+				html: '',
+				cspSource: 'vscode-webview://test',
+				asWebviewUri: jest.fn((uri: any) =>
+					URI.from({
+						scheme: 'https',
+						authority: 'file+.vscode-resource.vscode-cdn.net',
+						path: uri.path,
+					}),
+				),
+				postMessage: jest.fn(async (message: unknown) => {
+					if (!disposed) {
+						panel.posted.push(message);
+					}
+					return !disposed;
+				}),
+				onDidReceiveMessage: jest.fn((listener: (message: unknown) => unknown) => {
+					panel.receive = listener;
+					return { dispose: jest.fn() };
+				}),
+			};
 			const panel: any = {
 				viewType,
 				title,
@@ -21,31 +43,22 @@ jest.mock(
 				visible: true,
 				posted: [] as unknown[],
 				receive: (_message: unknown) => undefined,
-				webview: {
-					html: '',
-					cspSource: 'vscode-webview://test',
-					asWebviewUri: jest.fn((uri: any) =>
-						URI.from({
-							scheme: 'https',
-							authority: 'file+.vscode-resource.vscode-cdn.net',
-							path: uri.path,
-						}),
-					),
-					postMessage: jest.fn(async (message: unknown) => {
-						panel.posted.push(message);
-						return true;
-					}),
-					onDidReceiveMessage: jest.fn((listener: (message: unknown) => unknown) => {
-						panel.receive = listener;
-						return { dispose: jest.fn() };
-					}),
+				// VS Code throws here once the panel is closed, while the webview itself only drops messages.
+				get webview() {
+					if (disposed) {
+						throw new Error('Webview is disposed');
+					}
+					return webview;
 				},
 				reveal: jest.fn(),
 				onDidDispose: jest.fn((listener: () => void) => {
 					disposeListeners.push(listener);
 					return { dispose: jest.fn() };
 				}),
-				dispose: jest.fn(() => disposeListeners.forEach((listener) => listener())),
+				dispose: jest.fn(() => {
+					disposed = true;
+					disposeListeners.forEach((listener) => listener());
+				}),
 			};
 			return panel;
 		};
@@ -86,6 +99,7 @@ jest.mock(
 				}),
 				getWorkspaceFolder: jest.fn(() => undefined),
 				onDidChangeConfiguration: jest.fn().mockReturnValue({ dispose: jest.fn() }),
+				onDidChangeWorkspaceFolders: jest.fn().mockReturnValue({ dispose: jest.fn() }),
 				onDidSaveTextDocument: jest.fn().mockReturnValue({ dispose: jest.fn() }),
 				name: 'workspace-root',
 			},
@@ -94,12 +108,15 @@ jest.mock(
 				clipboard: { writeText: jest.fn(async () => undefined) },
 			},
 			ViewColumn: { Active: -1, Beside: -2, One: 1, Two: 2 },
+			FileType: { Unknown: 0, File: 1, Directory: 2, SymbolicLink: 64 },
 			// Starts empty so a test that reads a contribution has to install the extension it expects,
 			// rather than inheriting one and passing for the wrong reason. `setMockExtensions` sets it.
 			extensions: {
 				all: [] as unknown[],
 			},
 			window: {
+				createOutputChannel: jest.fn(() => ({ info: jest.fn(), dispose: jest.fn() })),
+				showErrorMessage: jest.fn(),
 				registerTreeDataProvider: jest.fn(),
 				createWebviewPanel: jest.fn(createMockWebviewPanel),
 				createTreeView: jest.fn().mockReturnValue({
@@ -123,11 +140,19 @@ jest.mock(
 				Collapsed: 1,
 				Expanded: 2,
 			},
-			EventEmitter: jest.fn().mockImplementation(() => ({
-				event: jest.fn(),
-				fire: jest.fn(),
-				dispose: jest.fn(),
-			})),
+			EventEmitter: class {
+				private readonly listeners = new Set<(event: unknown) => void>();
+				readonly event = (listener: (event: unknown) => void) => {
+					this.listeners.add(listener);
+					return { dispose: () => this.listeners.delete(listener) };
+				};
+				fire(event: unknown) {
+					this.listeners.forEach((listener) => listener(event));
+				}
+				dispose() {
+					this.listeners.clear();
+				}
+			},
 			RelativePattern: jest.fn().mockImplementation(function (this: any, base: any, pattern: string) {
 				this.baseUri = typeof base === 'string' ? URI.file(base) : (base.uri ?? base);
 				this.base = this.baseUri.path;

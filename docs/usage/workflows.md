@@ -41,7 +41,7 @@ The project uses GitHub Actions for continuous integration and code quality assu
 - **Web Extension Tests:** Runs `npm run test:web`
 - **Wiki Site Webview Tests:** Runs `xvfb-run -a npm run test:cypress`, after installing the Cypress binary (cached in `~/.cache/Cypress`), and uploads `cypress/screenshots` when it fails
 
-**Node.js Version:** 24.x
+**Node.js Version:** 26.x
 
 ### Markdown Quality Assurance
 
@@ -67,7 +67,7 @@ The project uses GitHub Actions for continuous integration and code quality assu
 
 - **Markdownlint:** Runs `npm run lint:markdown` using `markdownlint-cli2`
 
-**Node.js Version:** 24.x
+**Node.js Version:** 26.x
 
 ## Workflow Integration
 
@@ -109,7 +109,7 @@ Both workflows use minimal permissions:
 ### Strategy
 
 - **Operating System:** Ubuntu Latest (Linux)
-- **Node.js Version:** 24.x (configured through a matrix with one entry)
+- **Node.js Version:** 26.x (configured through a matrix with one entry)
 - **Dependency Caching:** Automatic npm cache management
 
 ### Performance Optimizations

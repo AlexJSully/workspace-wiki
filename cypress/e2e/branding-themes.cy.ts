@@ -62,7 +62,12 @@ describe('Branding and themes', () => {
 	it('replaces custom stylesheets when the settings change', () => {
 		cy.openSite({ customCss: '1' });
 		cy.get('link[data-custom-css]').should('have.length', 1);
-		cy.hostSends({ type: 'init', site: { name: 'Atlas', theme: 'slate', customCss: [] }, tree: [] });
+		cy.hostSends({
+			type: 'init',
+			site: { name: 'Atlas', theme: 'slate', customCss: [] },
+			tree: [],
+			complete: true,
+		});
 		cy.get('link[data-custom-css]').should('not.exist');
 		cy.get('.wiki').should('have.attr', 'data-wiki-theme', 'slate');
 	});

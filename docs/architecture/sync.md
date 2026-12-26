@@ -74,6 +74,7 @@ The sync functionality requires the `TreeDataProvider` to implement:
 - Membership is settled against the tree the scanner built, not by re-matching an `includeGlobs` pattern. A pattern is a cheap way to skip files that can never be in the tree, so with include patterns configured the check is only that some exist, and `findNodeByUri` decides. Re-matching would reject files the scan did include: the glob `findFiles` understands expands `**` to zero or more path segments, while `matchesGlobPattern` requires at least one
 - Respects `excludeGlobs` and `.gitignore` patterns
 - Tree view must be visible for revelation to work
+- The file open at start-up is revealed once the tree has finished loading
 - Matches the active editor by URI, so a file resolves the same on local, remote, and virtual file systems
 
 See also: [Tree Data Provider](./tree-data-provider.md), [Settings](./settings.md)

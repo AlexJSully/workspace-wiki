@@ -1,5 +1,12 @@
 import type { TreeNode } from '@types';
-import { extractFrontMatter, isIndexFile, isReadmeFile, normalizeTitle } from '@utils';
+import {
+	type FrontMatterData,
+	extractFrontMatter,
+	isIndexFile,
+	isReadmeFile,
+	mapConcurrently,
+	normalizeTitle,
+} from '@utils';
 import * as vscode from 'vscode';
 
 /**
@@ -62,6 +69,21 @@ export function processNode(
 }
 
 /**
+ * Drops the folders that hold no file at any depth.
+ *
+ * @param nodes The sibling nodes to look through
+ * @returns The files, and the folders with files in them
+ */
+function withoutEmptyFolders(nodes: TreeNode[]): TreeNode[] {
+	return nodes.filter((node) => {
+		if (node.children) {
+			node.children = withoutEmptyFolders(node.children);
+		}
+		return node.type === 'file' || Boolean(node.children?.length);
+	});
+}
+
+/**
  * Builds the hierarchical tree from a flat list of file URIs, reading YAML front matter for titles
  * and applying ordering. Folders are named after their own path segment; any `index.*` file is a child file.
  *
@@ -71,26 +93,36 @@ export function processNode(
  * @param uris The file URIs to arrange
  * @param directorySort The sort mode for each level; defaults to `'files-first'`
  * @param acronyms Acronyms to preserve when normalizing titles; defaults to none
+ * @param allUris Every file of the finished tree when `uris` is only part of it, so each file and
+ * folder has the same place in both; defaults to `uris`
+ * @param frontMatterCache Front matter already read, by `uri.toString()`; what is read is added to it. It
+ * must hold only files in `uris`, since each file it holds is placed in the tree
  * @returns Promise resolving to the root-level tree nodes
  */
 export async function buildTree(
 	uris: vscode.Uri[],
 	directorySort: 'files-first' | 'folders-first' | 'alphabetical' = 'files-first',
 	acronyms: string[] = [],
+	allUris: vscode.Uri[] = uris,
+	frontMatterCache: Map<string, FrontMatterData> = new Map(),
 ): Promise<TreeNode[]> {
 	if (uris.length === 0) {
 		return [];
 	}
 
-	const tree: TreeNode[] = [];
+	let tree: TreeNode[] = [];
 	const folders = new Map<string, TreeNode>();
 
-	// Extract front matter for all files in parallel for better performance
-	const frontMatterPromises = uris.map((uri) => extractFrontMatter(uri));
-	const frontMatters = await Promise.all(frontMatterPromises);
+	// Extract front matter for several files in parallel for better performance
+	await mapConcurrently(uris, async (uri) => {
+		const key = uri.toString();
+		if (!frontMatterCache.has(key)) {
+			frontMatterCache.set(key, await extractFrontMatter(uri));
+		}
+	});
 
 	// Find common base path (directories only, not including filenames)
-	const allPaths = uris.map((uri) => uri.path.split('/').filter((part: string) => part));
+	const allPaths = allUris.map((uri) => uri.path.split('/').filter((part: string) => part));
 
 	// Calculate common directory path only (exclude the filename)
 	const allDirectoryPaths = allPaths.map((path) => path.slice(0, -1)); // Remove filename from each path
@@ -107,9 +139,9 @@ export async function buildTree(
 		}, allDirectoryPaths[0]);
 	}
 
-	// First pass: collect all files and create folder structure
-	for (let i = 0; i < uris.length; i++) {
-		const originalUri = uris[i];
+	// First pass: collect all files and create folder structure. Folders follow `allUris`, since the
+	// order they are met in decides between equal titles.
+	for (const originalUri of allUris) {
 		const pathParts = originalUri.path.split('/').filter((part: string) => part);
 
 		// Make path relative to common base (but keep the directory structure)
@@ -158,7 +190,10 @@ export async function buildTree(
 		}
 
 		// Use pre-extracted front matter data (extracted in parallel before the loop)
-		const frontMatter = frontMatters[i];
+		const frontMatter = frontMatterCache.get(originalUri.toString());
+		if (!frontMatter) {
+			continue;
+		}
 		const displayTitle = frontMatter.title || normalizeTitle(relativeFileName, acronyms);
 
 		// Add file to appropriate parent
@@ -182,6 +217,8 @@ export async function buildTree(
 			tree.push(fileNode);
 		}
 	}
+
+	tree = withoutEmptyFolders(tree);
 
 	// Sort root level
 	sortNodes(tree, directorySort);
