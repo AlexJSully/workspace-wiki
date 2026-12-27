@@ -1,4 +1,4 @@
-import { DEFAULT_OPEN_WITH, validateOpenWith } from '@controllers';
+import { DEFAULT_OPEN_WITH, readOpenWith } from '@controllers';
 import { TreeNode, WorkspaceLike } from '@types';
 import { getFileExtension } from '@utils';
 import * as vscode from 'vscode';
@@ -143,10 +143,10 @@ export class WorkspaceWikiTreeProvider {
 			if (this.workspace.getConfiguration) {
 				const config = this.workspace.getConfiguration('workspaceWiki');
 				defaultOpenMode = config.get('defaultOpenMode') || 'preview';
-				// Validated through the same check the controller applies, so a malformed setting
-				// resolves one way rather than giving the tree a dead click the context menu survives.
-				// Read through the injected workspace, which keeps this on the seam the tests drive.
-				openWith = validateOpenWith(config.get('openWith'));
+				// Read the way the controller does, so a malformed setting resolves one way rather than
+				// giving the tree a dead click the context menu survives. The configuration comes from the
+				// injected workspace, which keeps this on the seam the tests drive.
+				openWith = readOpenWith(config);
 			}
 
 			// Determine which command to use for default click

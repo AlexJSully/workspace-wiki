@@ -93,7 +93,7 @@ const MAX_EXPANSION_CHARACTERS = 1_000_000;
  * @param pattern The glob
  * @returns The pattern once per alternative, or undefined when it has no alternation or never closes it
  */
-function splitFirstBrace(pattern: string): string[] | undefined {
+export function splitFirstBrace(pattern: string): string[] | undefined {
 	const open = pattern.indexOf('{');
 	if (open === -1) {
 		return undefined;
@@ -170,8 +170,7 @@ const MAX_COMPILED_GLOBS = 500;
 /**
  * Matches a whole path against a glob's `*`, `**`, and `?`.
  *
- * On a mismatch it resumes from the last `*`, then the last `**`, and never an earlier one. A regular
- * expression retries every combination, so a pattern with a few wildcards could take minutes.
+ * On a mismatch it resumes from the last `*`, then the last `**`, and never an earlier one.
  *
  * @param glob A lowercased glob with no `{a,b}` alternations
  * @param path A lowercased, forward-slash path
@@ -228,19 +227,14 @@ function matchesWildcards(glob: string, path: string): boolean {
 function compileGlob(pattern: string): (path: string) => boolean {
 	const glob = pattern.toLowerCase();
 
-	if (glob.startsWith('/')) {
-		// / at start means match from root
-		const fromRoot = glob.slice(1);
-		return (path) => matchesWildcards(fromRoot, path);
-	}
 	if (glob.startsWith('**/') || !glob.includes('/')) {
 		// **/ at start means match anywhere; no slash means match the filename only
 		return (path) => matchesWildcards(glob, path);
 	}
 
-	// Contains slash but doesn't start with ** or /, match from any directory boundary
-	const anywhere = `**/${glob}`;
-	return (path) => matchesWildcards(glob, path) || matchesWildcards(anywhere, path);
+	// / at start means match from root; any other slash, from any directory boundary, the root included
+	const rooted = glob.startsWith('/') ? glob : `**/${glob}`;
+	return (path) => matchesWildcards(rooted, `/${path}`);
 }
 
 /**

@@ -112,6 +112,8 @@ jest.mock(
 				getWorkspaceFolder: jest.fn(() => undefined),
 				onDidChangeConfiguration: jest.fn().mockReturnValue({ dispose: jest.fn() }),
 				onDidChangeWorkspaceFolders: jest.fn().mockReturnValue({ dispose: jest.fn() }),
+				onDidGrantWorkspaceTrust: jest.fn().mockReturnValue({ dispose: jest.fn() }),
+				isTrusted: true,
 				onDidSaveTextDocument: jest.fn().mockReturnValue({ dispose: jest.fn() }),
 				name: 'workspace-root',
 			},

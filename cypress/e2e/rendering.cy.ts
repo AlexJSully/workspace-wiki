@@ -48,6 +48,29 @@ describe('Rendering', () => {
 		cy.screenshot('architecture-page', { capture: 'viewport' });
 	});
 
+	it('adds no style rule a diagram writes, so a page cannot read the paths in its links', () => {
+		const rule = '.label:is(body *){outline:7px solid red}';
+		const directives = [{ themeCSS: rule }, { fontFamily: `x;${rule}` }, { altFontFamily: `x;${rule}` }];
+		const diagrams = directives.map(
+			(directive) => `\`\`\`mermaid\n%%{init: ${JSON.stringify(directive)}}%%\nflowchart LR\n  A --> B\n\`\`\``,
+		);
+		cy.openSite();
+		cy.hostSends({
+			type: 'page',
+			page: {
+				uri: 'file:///workspace-root/README.md',
+				title: 'Atlas Docs',
+				path: 'README.md',
+				kind: 'markdown',
+				content: `# Atlas Docs\n\n${diagrams.join('\n\n')}\n`,
+				resourceBase: 'http://localhost:5179/fixtures',
+				rootBase: 'http://localhost:5179/fixtures',
+			},
+		});
+		cy.get('pre.mermaid.mermaid-rendered', { timeout: 15000 }).should('have.length', directives.length);
+		cy.get('pre.mermaid svg style').each(($style) => expect($style.text()).not.to.contain('7px'));
+	});
+
 	it('loads relative and root-relative images from the workspace', () => {
 		cy.openSite({ page: 'docs/architecture.md' });
 		cy.get('img[alt="Data flow"]')

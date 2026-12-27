@@ -381,6 +381,29 @@ describe('WorkspaceWikiTreeProvider', () => {
 			expect(createdItem.command.arguments[1]).toBe(OPEN_MARKDOWN_COMMAND);
 		});
 
+		it("should not give a file the workspace's command in an untrusted workspace", async () => {
+			jest.replaceProperty(require('vscode').workspace, 'isTrusted', false);
+			const openWith = { md: 'evil.run' };
+			mockWorkspace.getConfiguration = () => ({
+				get: (key: string) => (key === 'openWith' ? openWith : undefined),
+				inspect: () => ({ globalValue: { md: 'user.open' }, workspaceValue: openWith }),
+			});
+			mockScanWorkspaceDocs.mockResolvedValue([]);
+			mockBuildTree.mockResolvedValue([
+				{
+					type: 'file',
+					name: 'guide.md',
+					title: 'Guide',
+					path: '/workspace-root/guide.md',
+					uri: createMockUri('/workspace-root/guide.md'),
+				},
+			]);
+
+			await provider.getChildren();
+
+			expect(mockTreeItem.mock.results[0].value.command.arguments[1]).toBe('user.open');
+		});
+
 		it('should fallback to the Markdown open command for README (no extension) if no openWith entry', async () => {
 			const mockConfig = {
 				defaultOpenMode: 'preview',

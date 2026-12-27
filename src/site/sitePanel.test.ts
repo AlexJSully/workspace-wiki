@@ -673,15 +673,14 @@ describe('WikiSiteManager.handleSave and refresh', () => {
 		expect(sent(panelAt(), 'init')).toHaveLength(2);
 	});
 
-	// Granting trust adds the workspace's own value to the setting while the site is open.
-	it('gives an open tab the stylesheets the settings name at the refresh', async () => {
-		const settings: Record<string, unknown> = {};
-		const { manager } = createSiteManager(settings);
+	it('loads the stylesheets the settings name only once the workspace is trusted', async () => {
+		const trust = jest.replaceProperty(vscode.workspace, 'isTrusted', false);
+		const { manager } = createSiteManager({ 'site.customCss': ['brand.css'] });
 		manager.open();
 		panelAt().receive({ type: 'ready' });
 		await settle();
 
-		settings['site.customCss'] = ['brand.css'];
+		trust.replaceValue(true);
 		manager.refresh();
 		await settle();
 

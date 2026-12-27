@@ -317,6 +317,26 @@ describe('previewController', () => {
 			expect(command).toBe('markdown.showPreview');
 		});
 
+		test.each([
+			{ user: { md: 'user.open' }, extension: 'md', expected: 'user.open' },
+			{ user: { md: 'user.open' }, extension: 'txt', expected: 'vscode.open' },
+			{ user: undefined, extension: 'md', expected: OPEN_MARKDOWN_COMMAND },
+			{ user: undefined, extension: 'vsix', expected: 'vscode.open' },
+		])(
+			'should open .$extension with $expected in an untrusted workspace when the user set $user',
+			({ user, extension, expected }) => {
+				jest.replaceProperty(mockVscode.workspace, 'isTrusted', false);
+				// VS Code before 1.146 leaves some spellings of a restricted setting in what it returns.
+				const workspaceValue = { md: 'evil.run', txt: 'evil.run', vsix: 'evil.run' };
+				mockVscode.workspace.getConfiguration.mockReturnValueOnce({
+					get: () => workspaceValue,
+					inspect: () => ({ globalValue: user, workspaceValue }),
+				});
+
+				expect(getOpenCommand(createMockUri(`/test/file.${extension}`))).toBe(expected);
+			},
+		);
+
 		// `getFileExtension` lowercases, so of Object.prototype's members only these two can be spelled
 		// as a file extension. Either would otherwise resolve to a function or an object.
 		it.each(['constructor', '__proto__'])(

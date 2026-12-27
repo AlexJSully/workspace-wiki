@@ -1,6 +1,7 @@
 /**
  * Preview controller for handling file opening and interaction logic
  */
+import type { SettingsReader } from '@types';
 import { getFileExtension as extensionFromPath, getFileName, matchesGlobPattern } from '@utils';
 import * as vscode from 'vscode';
 
@@ -90,12 +91,21 @@ export function validateOpenWith(value: unknown): Readonly<Record<string, string
 }
 
 /**
- * Retrieves the 'openWith' configuration from settings.
+ * Reads the commands `openWith` names, leaving out what an untrusted workspace sets.
  *
+ * VS Code before 1.146 withholds a restricted setting only under its exact key, so `get` can still
+ * return a workspace's `workspaceWiki.openWith.md`.
+ *
+ * @param config The `workspaceWiki` configuration
  * @returns A mapping of file extensions to commands
  */
-function getOpenWithConfig(): Readonly<Record<string, string>> {
-	return validateOpenWith(vscode.workspace.getConfiguration('workspaceWiki').get('openWith'));
+export function readOpenWith(config: SettingsReader): Readonly<Record<string, string>> {
+	if (vscode.workspace.isTrusted) {
+		return validateOpenWith(config.get('openWith'));
+	}
+
+	const userValue = config.inspect?.('openWith')?.globalValue;
+	return validateOpenWith({ ...DEFAULT_OPEN_WITH, ...validateOpenWith(userValue) });
 }
 
 /** What the installed extensions between them offer for opening a Markdown file. */
@@ -273,7 +283,7 @@ export function getOpenCommand(uri: vscode.Uri, mode: 'preview' | 'editor' = 'pr
 		return 'vscode.open';
 	}
 
-	const openWith = getOpenWithConfig();
+	const openWith = readOpenWith(vscode.workspace.getConfiguration('workspaceWiki'));
 	const fileExt = getFileExtension(uri);
 
 	// `Object.hasOwn` rather than `in`, which reads the prototype chain: the map reaching here has no

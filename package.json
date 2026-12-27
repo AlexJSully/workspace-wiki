@@ -25,7 +25,7 @@
 		"virtualWorkspaces": true,
 		"untrustedWorkspaces": {
 			"supported": "limited",
-			"description": "The commands and Wiki Site stylesheets a workspace sets apply only once it is trusted.",
+			"description": "The commands a workspace sets and custom Wiki Site stylesheets apply only once it is trusted.",
 			"restrictedConfigurations": [
 				"workspaceWiki.openWith",
 				"workspaceWiki.site.customCss"
@@ -463,7 +463,7 @@
 		"@types/jest": "^30.0.0",
 		"@types/mocha": "^10.0.10",
 		"@types/node": "^26.6.12",
-		"@types/vscode": "^1.105.0",
+		"@types/vscode": "1.105.0",
 		"@typescript-eslint/eslint-plugin": "^8.75.0",
 		"@typescript-eslint/parser": "^8.75.0",
 		"@vscode/test-cli": "^0.0.16",

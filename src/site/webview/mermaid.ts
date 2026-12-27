@@ -65,6 +65,9 @@ export function renderMermaid(
 				theme: dark ? 'dark' : 'default',
 				// A label is drawn after the page is sanitized, and the site acts on `data-*` attributes.
 				dompurifyConfig: { ALLOW_DATA_ATTR: false },
+				// Added to the settings a diagram cannot change. The first three are written into the page as
+				// CSS, where a rule could match the local paths in the site's links and send them to a website.
+				secure: ['themeCSS', 'fontFamily', 'altFontFamily', 'dompurifyConfig'],
 			});
 			for (const block of blocks) {
 				if (cancelled) {

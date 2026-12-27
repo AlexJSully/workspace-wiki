@@ -450,7 +450,8 @@ export class WikiSiteManager implements vscode.Disposable {
 		const customCss = config?.get('site.customCss');
 		const root = external ? undefined : this.folders[0]?.uri;
 
-		const stylesheets = root && Array.isArray(customCss) ? customCss : [];
+		// Even a path from the user's own settings names a file the workspace supplies.
+		const stylesheets = vscode.workspace.isTrusted && root && Array.isArray(customCss) ? customCss : [];
 		return {
 			name: this.siteName(),
 			theme: SITE_THEMES.includes(theme) ? theme : 'vscode',

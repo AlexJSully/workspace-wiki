@@ -41,9 +41,9 @@ Every node carries a `uri`, folders included. A folder's URI is derived from a c
 
 ## Default click command resolution
 
-`createTreeItem()` reads `workspaceWiki.defaultOpenMode` and `workspaceWiki.openWith`, validates the
-`openWith` object through [`validateOpenWith`](../../src/controllers/previewController.ts), then
-chooses the default click command for each file. The shared default map comes from
+`createTreeItem()` reads `workspaceWiki.defaultOpenMode`, reads and validates `workspaceWiki.openWith`
+through [`readOpenWith`](../../src/controllers/previewController.ts), then chooses the default click
+command for each file. The shared default map comes from
 [`DEFAULT_OPEN_WITH`](../../src/controllers/previewController.ts), which keeps the tree provider and
 preview controller on one fallback path.
 

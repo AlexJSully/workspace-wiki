@@ -33,6 +33,15 @@ describe('createListedWorkspace', () => {
 		expect(found.map(String)).toEqual(expected.map((path) => at(path).toString()));
 	});
 
+	it('applies every exclude when together they spell out more alternatives than one pattern may', async () => {
+		const many = (prefix: string) => `**/{${Array.from({ length: 600 }, (_, i) => `${prefix}${i}`).join(',')}}`;
+		const { workspace } = createWorkspace();
+
+		const found = await workspace.findFiles('**/*.md', `{**/deep,${many('a')},${many('b')}}`);
+
+		expect(found.map(String)).not.toContain(at('docs/deep/b.md').toString());
+	});
+
 	it('reads a listed file', async () => {
 		const { workspace } = createWorkspace();
 

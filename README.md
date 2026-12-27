@@ -211,7 +211,7 @@ Look of the Wiki Site (default: `vscode`, which follows your colour theme). `pap
 
 #### `workspaceWiki.site.customCss`
 
-Stylesheets, as paths relative to the first workspace folder, loaded after the theme (default: none). As with `openWith`, a value in a workspace's settings applies only once you trust the workspace. Override the `--wiki-*` variables on `.wiki` to restyle the site:
+Stylesheets, as paths relative to the first workspace folder, loaded after the theme (default: none). None load until you [trust the workspace](https://code.visualstudio.com/docs/editing/workspaces/workspace-trust), even ones in your user settings. Override the `--wiki-*` variables on `.wiki` to restyle the site:
 
 ```json
 {

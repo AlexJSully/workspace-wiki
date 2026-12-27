@@ -425,10 +425,13 @@ describe('extension', () => {
 			expect(refresh).toHaveBeenCalledTimes(1);
 		});
 
-		it('refreshes the site when a workspace folder is added or removed', () => {
+		it.each([
+			{ change: 'a workspace folder is added or removed', event: 'onDidChangeWorkspaceFolders' },
+			{ change: 'the workspace becomes trusted', event: 'onDidGrantWorkspaceTrust' },
+		])('refreshes the site when $change', ({ event }) => {
 			const { vscode, refresh } = activateSite();
 
-			vscode.workspace.onDidChangeWorkspaceFolders.mock.calls[0][0]();
+			vscode.workspace[event].mock.calls[0][0]();
 
 			expect(refresh).toHaveBeenCalledTimes(1);
 		});

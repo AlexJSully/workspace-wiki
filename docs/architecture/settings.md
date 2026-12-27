@@ -32,7 +32,7 @@ The Settings Manager reads and applies user configuration for the Workspace Wiki
 ### Wiki Site
 
 - `workspaceWiki.site.theme`: Look of the [Wiki Site](./wiki-site.md): `vscode` (follows the colour theme), `paper`, `slate`, or `lagoon` (default: `vscode`). High-contrast colour themes always use `vscode`.
-- `workspaceWiki.site.customCss`: Stylesheets, as paths relative to the first workspace folder, loaded after the theme (default: none). A workspace's own value [needs trust](#untrusted-workspaces).
+- `workspaceWiki.site.customCss`: Stylesheets, as paths relative to the first workspace folder, loaded after the theme (default: none). None load until the workspace [is trusted](#untrusted-workspaces).
 - `workspaceWiki.site.logo`: Image for the site header and tab, relative to the first workspace folder (default: empty, which searches the workspace for a favicon or logo). A tab can show only `.svg`, `.png`, `.jpg`, `.gif`, or `.webp`, so an `.ico` appears in the header only.
 - `workspaceWiki.site.openOtherSources`: Allow **Open Wiki Site for a Repository or Folder…**, which reads repositories from GitHub over the network (default: `true`). When `false`, the command is hidden, open sources close, and every request is refused. It has `application` scope, so a workspace cannot set it. See [Other repositories and folders](./wiki-site.md#other-repositories-and-folders).
 
@@ -43,7 +43,12 @@ The extension runs in Restricted Mode, with `capabilities.untrustedWorkspaces` i
 - `workspaceWiki.openWith` names the command a click runs.
 - `workspaceWiki.site.customCss` loads stylesheets into a page that holds the workspace's local path and may load images over `https:`, so a stylesheet could send that path out.
 
-Both `get()` and `inspect()` leave the withheld value out, so no code here checks for trust. When the user grants trust, VS Code reports the two settings as changed, and the listener in [`extension.ts`](../../src/extension.ts) refreshes the tree and the site.
+That alone is not enough, so the code checks `vscode.workspace.isTrusted` as well:
+
+- VS Code before 1.146 withholds a setting only under its exact key, and a workspace can write `workspaceWiki.openWith.md` instead. Until trust, [`readOpenWith`](../../src/controllers/previewController.ts) reads only the user's own value and the default.
+- A `customCss` path in the user's own settings still names a file the workspace supplies. Until trust, `siteInfo` in [`sitePanel.ts`](../../src/site/sitePanel.ts) loads no custom stylesheet, whoever set it.
+
+When the user grants trust, the `onDidGrantWorkspaceTrust` listener in [`extension.ts`](../../src/extension.ts) refreshes the tree and the site.
 
 The other settings apply without trust: they choose which files are listed, how they are ordered, titled, opened, and revealed, and which built-in theme and workspace image the site shows. `workspaceWiki.site.openOtherSources` cannot be set by a workspace at all.
 

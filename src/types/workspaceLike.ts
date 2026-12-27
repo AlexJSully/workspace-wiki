@@ -10,6 +10,14 @@ export interface ExternalSourceInfo {
 	linkRoot?: vscode.Uri;
 }
 
+/** The part of `vscode.WorkspaceConfiguration` that settings are read through. */
+export interface SettingsReader {
+	/** Returns a setting's value in effect. */
+	get: (key: string) => any;
+	/** Returns the value each scope gives a setting; `globalValue` is the user's own. */
+	inspect?: (key: string) => { globalValue?: unknown } | undefined;
+}
+
 /**
  * The workspace API the scanner depends on, narrowed to what it uses.
  *
@@ -26,7 +34,7 @@ export interface WorkspaceLike {
 		maxResults?: number,
 	) => Thenable<vscode.Uri[]>;
 	/** Reads extension settings. Absent when a caller supplies no configuration, leaving defaults in force. */
-	getConfiguration?: (section: string) => { get: (key: string) => any };
+	getConfiguration?: (section: string) => SettingsReader;
 	/** The open workspace roots, used to scope `.gitignore` rules and to measure search depth. */
 	workspaceFolders: readonly { uri: vscode.Uri }[] | undefined;
 	/** Converts a URI to a path relative to whichever workspace folder contains it. */

@@ -95,7 +95,7 @@ normalizeTitle('htmlCssGuide.md', acronyms); // → 'HTML CSS Guide'
 
 In [`matchesGlobPattern`](../../src/utils/fileUtils.ts), `**` matches across folders, `*` within one, and `?` one character. `{a,b}` alternations are first expanded by [`expandBraces`](../../src/utils/fileUtils.ts) into one pattern per alternative, nested groups included, because VS Code writes selectors that way: from VS Code 1.146 the built-in Markdown Editor claims `*.{md,mkd,…,markdown,…}`, which the [Markdown open chain](./preview-controller.md#markdown-open-chain) matches against.
 
-A workspace sets some of these patterns before it is trusted, so their cost is bounded. A mismatch resumes from the last `*` or the last `**` only, where a regular expression would retry every combination of wildcards. A pattern that spells out more than 1,000 alternatives, or whose groups take more than 1,000,000 characters of reading to unwrap, is not expanded, and its braces are read as plain characters.
+A workspace sets some of these patterns before it is trusted, so the cost of each one is bounded. A mismatch resumes from the last `*` or the last `**` only, where a regular expression would retry every combination of wildcards. A pattern that spells out more than 1,000 alternatives, or whose groups take more than 1,000,000 characters of reading to unwrap, is not expanded, and its braces are read as plain characters.
 
 ```typescript
 expandBraces('*.{md,txt}'); // → ['*.md', '*.txt']

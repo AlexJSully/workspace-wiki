@@ -213,11 +213,11 @@ The variables are `--wiki-bg`, `--wiki-fg`, `--wiki-muted`, `--wiki-border`, `--
 Page content comes from the workspace and is not trusted, so the webview is treated as untrusted too: every URI it names is checked by the host before the host acts on it.
 
 - The webview's Content Security Policy allows scripts only with a per-load nonce; images from the extension, the workspace, `https:`, and `data:`; styles from the extension and inline (Mermaid writes inline styles into its diagrams); and no `fetch` or other connections, `<base>` address, or form submission.
-- `workspaceWiki.site.customCss` from a workspace loads only once the workspace is trusted; see [Untrusted Workspaces](./settings.md#untrusted-workspaces).
+- Stylesheets in `workspaceWiki.site.customCss` load only once the workspace is trusted; see [Untrusted Workspaces](./settings.md#untrusted-workspaces).
 - `localResourceRoots` is the extension's `dist/webview` and `media` folders plus the workspace folders.
 - [Pages from another source](#pages-from-another-source) have a narrower policy and further checks.
 - Markdown and HTML pass through DOMPurify, which removes scripts, event handlers, and `javascript:` URLs; `<style>`, `<form>`, `<iframe>`, `<object>`, `<embed>`, `<base>`, `<meta>`, and `<link>` are removed as well. Every `data-*` attribute a document writes is removed, so a page cannot set the `data-vscode-context` a right-click command acts on or the `data-uri` a click follows.
-- Mermaid runs with `securityLevel: 'strict'`.
+- Mermaid runs with `securityLevel: 'strict'`, and a diagram cannot set `themeCSS`, `fontFamily`, or `altFontFamily`, which Mermaid writes into the page as CSS.
 - The host type-checks every webview message with `parseViewMessage` and every right-click context with `parseSiteContext`, both in [`messages.ts`](../../src/site/messages.ts).
 - [`WikiSiteManager`](../../src/site/sitePanel.ts) serves two kinds of page: those in the wiki tree, and those inside a workspace folder that a command or the README lookup opened while the tree was loading, until a refresh has reloaded the tree. A URI the webview names is added to them only when it is already in the part of the tree loaded so far.
 - Links are followed only from a served page, and right-clicks on a page act only on a served page. A link to any other file opens only when the file is inside a workspace folder after `.` and `..` segments resolve.
@@ -226,7 +226,7 @@ Page content comes from the workspace and is not trusted, so the webview is trea
 
 ## Keeping current
 
-- A `workspaceWiki` setting change, a workspace folder being added or removed, or the **Refresh** command calls `WikiSiteManager.refresh`, which reloads the tree, logo, and settings into every tab. Open sources reload too: a folder is listed again each time, a repository on **Refresh**. A setting change lists a repository again only when it was listed folder by folder and the setting now shows a folder that was left out.
+- A `workspaceWiki` setting change, a workspace folder being added or removed, trust being granted, or the **Refresh** command calls `WikiSiteManager.refresh`, which reloads the tree, logo, and settings into every tab. Open sources reload too: a folder is listed again each time, a repository on **Refresh**. A setting change lists a repository again only when it was listed folder by folder and the setting now shows a folder that was left out.
 - Saving a document re-reads its search text and re-renders it in any tab showing it.
 - A tab's history and expanded folders are saved with the webview's `setState`, so a tab moved to the background and back returns to the same page. At most 50 routes are saved, always including the current one.
 
