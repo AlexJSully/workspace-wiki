@@ -25,6 +25,9 @@ const TIMEOUT_MS = 30_000;
 /** Bytes read of a listing at most; GitHub cuts a listing at 7 MB. */
 const MAX_LISTING_BYTES = 20 * 1024 * 1024;
 
+/** What to tell the user when the setting stops a source from being read or opened. */
+export const TURNED_OFF = 'Opening other sources is turned off in the settings.';
+
 /** A request GitHub answered with a failure. */
 export class GithubError extends Error {
 	/**
@@ -181,7 +184,7 @@ function failWhenStopped(limit: AbortSignal, cancel?: AbortSignal): Promise<neve
 export async function readGithub(read: GithubRead, cancel?: AbortSignal): Promise<Uint8Array> {
 	cancel?.throwIfAborted();
 	if (!canOpenOtherSources()) {
-		throw new Error('Opening other sources is turned off in the settings.');
+		throw new Error(TURNED_OFF);
 	}
 	const address = addressOf(read);
 	const { origin, href } = new URL(address);

@@ -106,10 +106,18 @@ export async function openFolder(
 		list: () => listFolder(root),
 		read: async (path) => {
 			const uri = vscode.Uri.joinPath(root, path);
-			const { type, size } = await vscode.workspace.fs.stat(uri);
-			// Checked again here, since the file may have been replaced since it was listed.
+			const segments = path.split('/');
+			const folders = segments.slice(1).map((_, i) => vscode.Uri.joinPath(root, ...segments.slice(0, i + 1)));
+			const [{ type, size }, ...above] = await Promise.all(
+				[uri, ...folders].map((place) => vscode.workspace.fs.stat(place)),
+			);
+			// Checked again here, since the file or a folder above it may have been replaced by a link since
+			// it was listed.
 			if (type !== vscode.FileType.File) {
 				throw new Error('It is no longer a regular file.');
+			}
+			if (above.some((folder) => folder.type !== vscode.FileType.Directory)) {
+				throw new Error('A folder above it is no longer a regular folder.');
 			}
 			if (size > MAX_FILE_BYTES) {
 				throw new Error('It is larger than the 10 MB that is read.');

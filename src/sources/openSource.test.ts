@@ -62,6 +62,20 @@ function turnOff(): void {
 	vscode.workspace.getConfiguration.mockReturnValueOnce({ get });
 }
 
+/** Runs something with settings changed from their defaults. */
+async function withSettings(settings: Record<string, unknown>, run: () => Promise<void>): Promise<void> {
+	const { getConfiguration } = vscode.workspace;
+	const before = getConfiguration.getMockImplementation();
+	getConfiguration.mockImplementation(() => ({
+		get: (key: string, fallback?: unknown) => settings[key] ?? fallback,
+	}));
+	try {
+		await run();
+	} finally {
+		getConfiguration.mockImplementation(before);
+	}
+}
+
 describe('ExternalSites.open', () => {
 	it('opens a repository in a tab named after it', async () => {
 		await openRepository();
@@ -156,6 +170,39 @@ describe('ExternalSites.open', () => {
 		expect(vscode.window.createWebviewPanel).not.toHaveBeenCalled();
 		expect(vscode.window.showErrorMessage).not.toHaveBeenCalled();
 		expect(log).not.toHaveBeenCalled();
+		expect(saved).toEqual({});
+	});
+
+	it('opens and saves nothing when the user cancels while the last folder is read', async () => {
+		let cancel = () => {};
+		const token = { onCancellationRequested: (listener: () => void) => ((cancel = listener), { dispose() {} }) };
+		vscode.window.withProgress.mockImplementationOnce(
+			(_options: unknown, task: (progress: unknown, token: unknown) => unknown) =>
+				task({ report: jest.fn() }, token),
+		);
+		vscode.workspace.fs.readDirectory.mockImplementationOnce(async () => {
+			cancel();
+			return [['README.md', vscode.FileType.File]];
+		});
+
+		await openFolder('/elsewhere/docs');
+
+		expect(vscode.window.createWebviewPanel).not.toHaveBeenCalled();
+		expect(vscode.window.showErrorMessage).not.toHaveBeenCalled();
+		expect(saved).toEqual({});
+	});
+
+	it('opens and saves nothing when the setting is turned off meanwhile, and says why', async () => {
+		const settings: Record<string, unknown> = {};
+		vscode.workspace.fs.readDirectory.mockImplementationOnce(async () => {
+			settings['site.openOtherSources'] = false;
+			return [['README.md', vscode.FileType.File]];
+		});
+
+		await withSettings(settings, () => openFolder('/elsewhere/docs'));
+
+		expect(vscode.window.createWebviewPanel).not.toHaveBeenCalled();
+		expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(expect.stringContaining('turned off'));
 		expect(saved).toEqual({});
 	});
 
@@ -284,6 +331,29 @@ describe('ExternalSites open sites', () => {
 
 		expect(github.requests).toHaveLength(asked + requests);
 	});
+
+	test.each([
+		{ change: 'shows a folder left out', settings: { showHiddenFiles: true }, asksAgain: true },
+		{ change: 'shows no more folders', settings: { directorySort: 'files-last' }, asksAgain: false },
+	])(
+		'asks for the files of a repository listed by folder again only when a setting $change',
+		async ({ settings, asksAgain }) => {
+			github = createFakeGithub({ files: { ...FILES, '.github/notes.md': '# Notes' }, limit: 1 });
+			jest.spyOn(globalThis, 'fetch').mockImplementation(github.fetch);
+			await openRepository();
+			panelAt().receive({ type: 'ready' });
+			await settle();
+			const asked = github.requests.length;
+
+			await withSettings(settings, async () => {
+				sites.refresh(false);
+				await settle();
+			});
+
+			expect(github.requests.length > asked).toBe(asksAgain);
+			expect(JSON.stringify(sent(panelAt(), 'tree')).includes('.github')).toBe(asksAgain);
+		},
+	);
 
 	it('shows a saved page of an open folder again', async () => {
 		const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'workspace-wiki-'));

@@ -58,8 +58,8 @@ A second open reveals the existing tab. A new tab opens only on request, from a 
 | [`folderFilter.ts`](../../src/sources/folderFilter.ts)       | Which folders the settings rule out, so they are not listed                                            |
 | [`listedWorkspace.ts`](../../src/sources/listedWorkspace.ts) | Presents a list of files as a `WorkspaceLike`, so the scanner, tree, and site read it like a workspace |
 
-- **Repository:** `owner/name`, `owner/name@ref`, `owner/name/folder`, `owner/name@ref/folder`, the `git@github.com:owner/name.git` clone address, or a `github.com` repository, branch, or folder address. The site is named `owner/name@ref`, plus the folder when one was named. Titles come from file names, since reading front matter would download every document.
-- **Folder:** a folder on this computer, or on the SSH, WSL, or dev container machine VS Code is connected to. `isDiskFolder` accepts only the `file` and `vscode-remote` schemes, and no `file` address naming another computer. Symbolic links are skipped.
+- **Repository:** `owner/name`, `owner/name@ref`, `owner/name/folder`, `owner/name@ref/folder`, the `git@github.com:owner/name.git` clone address, or a `github.com` repository, branch, or folder address. The site is named `owner/name@ref`, plus the folder when one was named. When an address fits two branch or tag names, such as `release` and `release/1.0`, the longer one opens, as on github.com. Titles come from file names, since reading front matter would download every document.
+- **Folder:** a folder on this computer, or on the SSH, WSL, or dev container machine VS Code is connected to. `isDiskFolder` accepts only the `file` and `vscode-remote` schemes, and no `file` address naming another computer. Symbolic links are skipped. Before each read, the file and every folder above it are checked again, so one replaced by a link since is not followed.
 
 The `workspaceWiki` file discovery, sort, title, and theme settings apply. `site.logo` and `site.customCss` do not, and neither do a repository's `.gitignore` files, since every file listed is a committed one.
 
@@ -72,8 +72,8 @@ A repository is not cloned, forked, or saved to disk. File contents are held in 
 | Request                                                                   | When                                                                                             |
 | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | `api.github.com/repos/{owner}/{name}`                                     | Opening a repository, for its current name and default branch                                    |
-| `api.github.com/repos/{owner}/{name}/git/trees/{ref}`                     | Opening it and each **Refresh**, for the file list                                               |
-| `api.github.com/repos/{owner}/{name}/git/matching-refs/{heads or tags}/…` | Opening an address whose branch or tag name holds a `/`                                          |
+| `api.github.com/repos/{owner}/{name}/git/trees/{ref}`                     | Opening it, each **Refresh**, and some setting changes, for the file list                        |
+| `api.github.com/repos/{owner}/{name}/git/matching-refs/{heads or tags}/…` | Opening an address that names a branch or tag and a folder, since a `/` can be part of either    |
 | `raw.githubusercontent.com/{owner}/{name}/{ref}/{path}`                   | Showing a page, loading a page's images after a click, and the first search, for up to 300 pages |
 
 - Every request is a `GET` without a body, credential, cookie, or referrer. GitHub receives the user's IP address and what the address above names. Private repositories cannot be opened; a clone of one opens as a folder.
@@ -83,7 +83,7 @@ A repository is not cloned, forked, or saved to disk. File contents are held in 
 - When GitHub cuts a listing short, the folders are listed one by one, up to about 30 requests, and the user is told if some are still missing. GitHub's limit for requests made without signing in is reported with the time it ends.
 - [`eslint.config.mjs`](../../eslint.config.mjs) bans `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `WebTransport`, and `sendBeacon` in every other source file.
 
-The repository's details and its file list are requested at the same time. A notification shows what is being read, with the number of files found so far when folders are listed one by one. **Cancel** ends the open requests and sends no more.
+The repository's details and its file list are requested at the same time. A notification shows what is being read, with the number of files found so far when folders are listed one by one. **Cancel** ends the open requests and sends no more. Nothing opens after a cancel, or when `workspaceWiki.site.openOtherSources` is turned off meanwhile.
 
 A dialog names a typed repository before the first request. The command ignores its arguments, so nothing but the user's own choice decides what opens. Turning `workspaceWiki.site.openOtherSources` off hides the command, closes the open sources, and makes `readGithub` refuse every request.
 
@@ -225,7 +225,7 @@ Page content comes from the workspace and is not trusted, so the webview is trea
 
 ## Keeping current
 
-- A `workspaceWiki` setting change, a workspace folder being added or removed, or the **Refresh** command calls `WikiSiteManager.refresh`, which reloads the tree, logo, and settings into every tab. Open sources reload too: a folder is listed again each time, a repository only on **Refresh**.
+- A `workspaceWiki` setting change, a workspace folder being added or removed, or the **Refresh** command calls `WikiSiteManager.refresh`, which reloads the tree, logo, and settings into every tab. Open sources reload too: a folder is listed again each time, a repository on **Refresh**. A setting change lists a repository again only when it was listed folder by folder and the setting now shows a folder that was left out.
 - Saving a document re-reads its search text and re-renders it in any tab showing it.
 - A tab's history and expanded folders are saved with the webview's `setState`, so a tab moved to the background and back returns to the same page. At most 50 routes are saved, always including the current one.
 

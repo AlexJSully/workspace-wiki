@@ -94,6 +94,29 @@ describe('createListedWorkspace', () => {
 		expect(source.list).toHaveBeenCalledTimes(1);
 	});
 
+	test.each([
+		{ outdated: true, lists: 2 },
+		{ outdated: false, lists: 1 },
+	])(
+		'lists $lists times when a listing still under way turns out outdated: $outdated',
+		async ({ outdated, lists }) => {
+			const { source, workspace } = createWorkspace();
+			jest.mocked(source.list).mockResolvedValueOnce({
+				files: new Map([['old.md', undefined]]),
+				outdated: () => outdated,
+			});
+			workspace.relist();
+			const before = workspace.findFiles('**/*.md');
+
+			workspace.relistIfOutdated();
+			const after = await workspace.findFiles('**/*.md');
+
+			expect((await before).map(String)).toEqual([at('old.md').toString()]);
+			expect(after.map(String)).toEqual([at(outdated ? 'new.md' : 'old.md').toString()]);
+			expect(source.list).toHaveBeenCalledTimes(lists);
+		},
+	);
+
 	it('tries again after a listing that failed', async () => {
 		const { source, workspace } = createWorkspace();
 		jest.mocked(source.list).mockRejectedValueOnce(new Error('offline'));

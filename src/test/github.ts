@@ -4,9 +4,11 @@ export interface FakeRepository {
 	fullName?: string;
 	/** Its branches, the default one first; `main` alone by default. */
 	branches?: string[];
+	/** Its tags; none by default. */
+	tags?: string[];
 	/** File contents by path. */
 	files: Record<string, string>;
-	/** Paths of symbolic links in it. */
+	/** Paths of symbolic links in it; one can be the only entry of its folder. */
 	links?: string[];
 	/** Entries past which a recursive listing is cut short; none by default. */
 	limit?: number;
@@ -30,11 +32,13 @@ export interface FakeRequest {
 export function createFakeGithub({
 	fullName = 'acme/docs',
 	branches = ['main'],
+	tags = [],
 	files,
 	links = [],
 	limit,
 }: FakeRepository) {
 	const requests: FakeRequest[] = [];
+	const refs = { heads: branches, tags };
 	const api = `https://api.github.com/repos/${fullName}`;
 	const content = `https://raw.githubusercontent.com/${fullName}`;
 	const json = (value: unknown) => new Response(JSON.stringify(value));
@@ -68,22 +72,20 @@ export function createFakeGithub({
 		const [, tree, query] = /\/git\/trees\/([^?]+)(\?recursive=1)?$/.exec(address) ?? [];
 		if (tree && address.startsWith(api)) {
 			const ref = decodeURIComponent(tree);
-			if (ref === 'HEAD' || branches.includes(ref)) {
+			if (ref === 'HEAD' || branches.includes(ref) || tags.includes(ref)) {
 				return listTree('', query !== undefined);
 			}
 			if (ref.startsWith('tree-')) {
 				return listTree(`${ref.slice('tree-'.length)}/`, query !== undefined);
 			}
 		}
-		const heads = `${api}/git/matching-refs/heads/`;
-		if (address.startsWith(heads)) {
-			const prefix = decodeURIComponent(address.slice(heads.length));
-			return json(
-				branches.filter((name) => name.startsWith(prefix)).map((name) => ({ ref: `refs/heads/${name}` })),
-			);
-		}
-		if (address.startsWith(`${api}/git/matching-refs/tags/`)) {
-			return json([]);
+		for (const type of ['heads', 'tags'] as const) {
+			const matching = `${api}/git/matching-refs/${type}/`;
+			if (address.startsWith(matching)) {
+				const prefix = decodeURIComponent(address.slice(matching.length));
+				const names = refs[type].filter((name) => name.startsWith(prefix));
+				return json(names.map((name) => ({ ref: `refs/${type}/${name}` })));
+			}
 		}
 		const branch = branches.find((name) => address.startsWith(`${content}/${name}/`));
 		const file = branch && files[decodeURIComponent(address.slice(`${content}/${branch}/`.length))];

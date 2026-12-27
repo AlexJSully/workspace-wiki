@@ -4,6 +4,7 @@ import { WikiTreeSource } from '@tree/wikiTreeSource';
 import { canOpenOtherSources, getFileName } from '@utils';
 import * as vscode from 'vscode';
 import { NOT_ON_DISK, isDiskFolder, openFolder } from './folderSource';
+import { TURNED_OFF } from './githubRequest';
 import { openRepository } from './githubSource';
 import { type ListedWorkspace, type OpenProgress, createListedWorkspace } from './listedWorkspace';
 import { type RepositorySpec, formatRepository, parseRepository } from './repositorySpec';
@@ -165,8 +166,8 @@ export class ExternalSites implements vscode.Disposable {
 	/**
 	 * Loads every open site again, or closes them all when the setting that allows them is off.
 	 *
-	 * @param relistRepositories Whether to ask GitHub for the files of repositories again; folders always
-	 * are listed again
+	 * @param relistRepositories Whether to ask GitHub for the files of every repository again, rather than
+	 * only of those whose listing left out a folder the settings now show; folders always are listed again
 	 */
 	refresh(relistRepositories: boolean): void {
 		if (!canOpenOtherSources()) {
@@ -176,6 +177,8 @@ export class ExternalSites implements vscode.Disposable {
 		for (const { workspace, manager } of this.sites.values()) {
 			if (relistRepositories || !workspace.external.repository) {
 				workspace.relist();
+			} else {
+				workspace.relistIfOutdated();
 			}
 			manager.refresh();
 		}
@@ -259,6 +262,11 @@ export class ExternalSites implements vscode.Disposable {
 					return isFolder(target) ? openFolder(target, progress) : openRepository(target, progress);
 				},
 			);
+			// Either may have happened during the last read, which nothing after it checked.
+			cancel.signal.throwIfAborted();
+			if (!canOpenOtherSources()) {
+				throw new Error(TURNED_OFF);
+			}
 			this.log?.(`Listed ${listing.files.size} files in ${Math.round(performance.now() - started)} ms.`);
 			this.show(createListedWorkspace(source, listing));
 			if (listing.notice) {

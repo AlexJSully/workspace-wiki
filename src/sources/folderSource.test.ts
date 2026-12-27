@@ -63,6 +63,23 @@ describe('openFolder', () => {
 		await expect(source.read('swapped.md')).rejects.toThrow('regular file');
 	});
 
+	it('does not read a file whose folder, at any level, was replaced by a link', async () => {
+		write('docs/api/a.md', 'text');
+		const { source } = await openFolder(vscode.Uri.file(folder));
+		const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'workspace-wiki-outside-'));
+		try {
+			fs.mkdirSync(path.join(outside, 'api'));
+			fs.writeFileSync(path.join(outside, 'api/a.md'), 'secret');
+			await expect(source.read('docs/api/a.md')).resolves.toBeDefined();
+			fs.rmSync(path.join(folder, 'docs'), { recursive: true });
+			fs.symlinkSync(outside, path.join(folder, 'docs'));
+
+			await expect(source.read('docs/api/a.md')).rejects.toThrow('folder above it');
+		} finally {
+			fs.rmSync(outside, { recursive: true });
+		}
+	});
+
 	it('says how many folders could not be read', async () => {
 		write('a.md');
 		write('locked/b.md');

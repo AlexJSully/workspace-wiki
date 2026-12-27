@@ -10,7 +10,9 @@ import { type ExternalSource, type Listing, createListedWorkspace } from '@sourc
 import { WikiTreeSource } from '@tree/wikiTreeSource';
 import type { WorkspaceLike } from '@types';
 import * as assert from 'node:assert';
+import * as fs from 'node:fs';
 import * as os from 'node:os';
+import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { createFakeGithub } from './test/github';
 
@@ -564,6 +566,28 @@ describe('Wiki Site E2E', () => {
 		} finally {
 			manager?.dispose();
 			await vscode.workspace.fs.delete(folder, { recursive: true });
+		}
+	});
+
+	it('does not read a file of an outside folder through a link put above it later', async () => {
+		const base = fs.mkdtempSync(path.join(os.tmpdir(), 'workspace-wiki-'));
+		const docs = path.join(base, 'wiki', 'docs');
+		const outside = path.join(base, 'outside');
+		try {
+			[docs, outside].forEach((folder) => {
+				fs.mkdirSync(folder, { recursive: true });
+				fs.writeFileSync(path.join(folder, 'guide.md'), folder);
+			});
+			const { source } = await openFolder(vscode.Uri.file(path.join(base, 'wiki')));
+			assert.strictEqual(new TextDecoder().decode(await source.read('docs/guide.md')), docs);
+
+			fs.rmSync(docs, { recursive: true });
+			// A junction needs no administrator rights on Windows; other systems ignore the type.
+			fs.symlinkSync(outside, docs, 'junction');
+
+			await assert.rejects(source.read('docs/guide.md'), /folder above it/);
+		} finally {
+			fs.rmSync(base, { recursive: true });
 		}
 	});
 

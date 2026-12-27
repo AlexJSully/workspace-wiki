@@ -110,6 +110,20 @@ describe('openRepository', () => {
 		expect([...listing.files.keys()].sort()).toEqual(['api/index.md', 'guide.md', 'logo.png']);
 	});
 
+	test.each([
+		{ short: 'a tag', branches: ['main', 'release/1.0'], tags: ['release'] },
+		{ short: 'a branch', branches: ['main', 'release'], tags: ['release/1.0'] },
+	])('prefers the longest name, as GitHub does, when $short has the first part of it', async ({ branches, tags }) => {
+		// Both readings of the address name a folder that is there.
+		const { requests } = serve({ branches, tags, files: { 'docs/new.md': 'x', '1.0/docs/old.md': 'x' } });
+
+		const { source, listing } = await openRepository(parseRepository('acme/docs@release/1.0/docs'));
+
+		expect([...listing.files.keys()]).toEqual(['new.md']);
+		expect(source.name).toBe('acme/docs@release/1.0/docs');
+		expect(requests.at(-1)?.address).toContain('/git/trees/release%2F1.0?');
+	});
+
 	it('reads a file from the branch and folder opened', async () => {
 		const { requests } = serve({ branches: ['main', 'release/1.0'] });
 		const { source } = await openRepository(parseRepository('acme/docs@release/1.0/docs'));
@@ -126,6 +140,17 @@ describe('openRepository', () => {
 		const { listing } = await openRepository(parseRepository('acme/docs'));
 
 		expect(listing.files.has('secrets.md')).toBe(false);
+	});
+
+	test.each([
+		{ description: 'whole', limit: undefined },
+		{ description: 'cut short', limit: 2 },
+	])('opens a folder holding only symbolic links as an empty one, from a listing $description', async ({ limit }) => {
+		serve({ links: ['linked/a.md'], limit });
+
+		const { listing } = await openRepository(parseRepository('acme/docs/linked'));
+
+		expect(listing.files.size).toBe(0);
 	});
 
 	it('leaves out entries whose path would lead elsewhere', async () => {
@@ -216,6 +241,8 @@ describe('openRepository', () => {
 		{ description: 'a repository', input: 'acme/nothing', message: 'no public repository acme/nothing' },
 		{ description: 'a branch', input: 'acme/docs@nope', message: 'no branch, tag, or commit named “nope”' },
 		{ description: 'a folder', input: 'acme/docs/nope', message: 'no folder “nope” at main' },
+		{ description: 'a folder of a branch', input: 'acme/docs@main/nope', message: 'no folder “nope” at main' },
+		{ description: 'a folder, for a file', input: 'acme/docs/README.md', message: 'no folder “README.md” at main' },
 	])('says which part is missing: $description', async ({ input, message }) => {
 		serve();
 

@@ -25,6 +25,8 @@ interface Tree {
 	entries: TreeEntry[];
 	/** Whether GitHub left entries out because there are too many. */
 	truncated: boolean;
+	/** Folders not listed because the settings rule them out, by their path from the folder wanted. */
+	skipped?: string[];
 }
 
 /**
@@ -101,10 +103,22 @@ async function readTreeByFolder(
 	{ signal, report }: OpenProgress,
 ): Promise<Tree> {
 	const isListed = folderFilter();
+	const skipped: string[] = [];
 	const isWanted = (path: string) => {
 		const folder = `${path}/`;
 		// Folders above the one wanted lead to it.
-		return prefix.startsWith(folder) || (folder.startsWith(prefix) && isListed(path.slice(prefix.length)));
+		if (prefix.startsWith(folder)) {
+			return true;
+		}
+		if (!folder.startsWith(prefix)) {
+			return false;
+		}
+		const inside = path.slice(prefix.length);
+		if (!isListed(inside)) {
+			skipped.push(inside);
+			return false;
+		}
+		return true;
 	};
 
 	const entries: TreeEntry[] = [];
@@ -112,7 +126,7 @@ async function readTreeByFolder(
 	let requests = 0;
 	for (let next = pending.shift(); next; next = pending.shift()) {
 		if (requests >= MAX_LISTING_REQUESTS) {
-			return { entries, truncated: true };
+			return { entries, truncated: true, skipped };
 		}
 		const { sha, parent } = next;
 		let recursive = parent !== '' && parent.startsWith(prefix);
@@ -133,7 +147,7 @@ async function readTreeByFolder(
 			pending.push(...folders.map((folder) => ({ sha: folder.sha, parent: `${folder.path}/` })));
 		}
 	}
-	return { entries, truncated: false };
+	return { entries, truncated: false, skipped };
 }
 
 /**
@@ -163,22 +177,31 @@ async function listFiles(
 			files.set(path.slice(prefix.length), size);
 		}
 	}
-	if (folder && files.size === 0) {
+	const isThere = !folder || tree.entries.some(({ path, type }) => type === 'tree' && path === folder);
+	if (!isThere && !tree.truncated) {
 		throw new Error(`${formatRepository(repository)} has no folder “${folder}” at ${ref}.`);
 	}
+	const { skipped = [] } = tree;
+	const outdated = () => skipped.some(folderFilter());
 	if (tree.truncated) {
 		return {
 			files,
+			outdated,
 			notice: 'This repository is too large to list in full, so some folders are missing. Open one of its folders to see all of that folder.',
 		};
 	}
 	return whole.truncated
-		? { files, notice: 'This repository is too large for one listing, so it was listed folder by folder.' }
+		? {
+				files,
+				outdated,
+				notice: 'This repository is too large for one listing, so it was listed folder by folder.',
+			}
 		: { files };
 }
 
 /**
  * Finds the branch or tag an address names when its name holds a `/`, which the address does not mark.
+ * The longest name that fits is the one meant, as on github.com, even when a shorter one is there too.
  *
  * @param repository The repository
  * @param address The branch or tag, followed by the folder if one is named
@@ -190,21 +213,21 @@ async function splitRef(
 	address: string,
 	signal?: AbortSignal,
 ): Promise<{ ref: string; path?: string } | undefined> {
-	// The first segment alone is not one, so at least two are part of the name.
 	const prefix = address.split('/').slice(0, 2).join('/');
-	for (const type of ['heads', 'tags'] as const) {
-		const found = await readJson({ kind: 'refs', ...repository, type, prefix }, signal);
-		const names = (Array.isArray(found) ? found : [])
-			.map((entry) => fieldsOf(entry).ref)
-			.filter(isSafePath)
-			.map((ref) => ref.slice(`refs/${type}/`.length))
-			.filter((name) => address === name || address.startsWith(`${name}/`));
-		const [ref] = names.sort((a, b) => b.length - a.length);
-		if (ref) {
-			return { ref, path: address.slice(ref.length + 1) || undefined };
-		}
-	}
-	return undefined;
+	const found = await Promise.all(
+		(['heads', 'tags'] as const).map(async (type) => {
+			const refs = await readJson({ kind: 'refs', ...repository, type, prefix }, signal);
+			return (Array.isArray(refs) ? refs : [])
+				.map((entry) => fieldsOf(entry).ref)
+				.filter(isSafePath)
+				.map((ref) => ref.slice(`refs/${type}/`.length));
+		}),
+	);
+	const [ref] = found
+		.flat()
+		.filter((name) => address === name || address.startsWith(`${name}/`))
+		.sort((a, b) => b.length - a.length);
+	return ref ? { ref, path: address.slice(ref.length + 1) || undefined } : undefined;
 }
 
 /**
@@ -221,20 +244,26 @@ async function readNamedTree(
 	{ ref = 'HEAD', path }: RepositorySpec,
 	signal?: AbortSignal,
 ): Promise<{ ref: string; path?: string; tree: Tree }> {
-	try {
-		return { ref, path, tree: await readTree(repository, ref, true, signal) };
-	} catch (error) {
-		if (!(error instanceof GithubError) || error.status !== 404) {
-			throw error;
-		}
-		const split = path ? await splitRef(repository, `${ref}/${path}`, signal) : undefined;
-		if (!split) {
-			throw new Error(`${formatRepository(repository)} has no branch, tag, or commit named “${ref}”.`, {
-				cause: error,
-			});
-		}
-		return { ...split, tree: await readTree(repository, split.ref, true, signal) };
+	const [tree, split] = await Promise.allSettled([
+		readTree(repository, ref, true, signal),
+		path && ref !== 'HEAD' ? splitRef(repository, `${ref}/${path}`, signal) : undefined,
+	]);
+	if (split.status === 'rejected') {
+		throw split.reason;
 	}
+	if (split.value) {
+		return { ...split.value, tree: await readTree(repository, split.value.ref, true, signal) };
+	}
+	if (tree.status === 'fulfilled') {
+		return { ref, path, tree: tree.value };
+	}
+	const error: unknown = tree.reason;
+	if (error instanceof GithubError && error.status === 404) {
+		throw new Error(`${formatRepository(repository)} has no branch, tag, or commit named “${ref}”.`, {
+			cause: error,
+		});
+	}
+	throw error;
 }
 
 /**

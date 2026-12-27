@@ -11,6 +11,8 @@ export interface Listing {
 	files: ReadonlyMap<string, number | undefined>;
 	/** What the listing leaves out, for the user, when it is not everything. */
 	notice?: string;
+	/** Reports whether the settings now show a folder they had left out. Absent when they had no part in it. */
+	outdated?: () => boolean;
 }
 
 /** How a source is followed while it is opened. */
@@ -37,6 +39,8 @@ export interface ListedWorkspace extends WorkspaceLike {
 	external: ExternalSource;
 	/** Forgets the listing, so the next search or read lists the source again. */
 	relist(): void;
+	/** Lists the source again only when its listing is {@link Listing.outdated}. */
+	relistIfOutdated(): void;
 }
 
 /**
@@ -77,19 +81,17 @@ export function createListedWorkspace(source: ExternalSource, listing: Listing):
 	const base = `${root.path.replace(/\/$/, '')}/`;
 	let current: Promise<Listing> | undefined = Promise.resolve(listing);
 
-	const files = async () => {
-		if (!current) {
-			const listed = source.list();
-			current = listed;
-			listed.catch(() => {
-				// The caller below receives the failure; this only lets the next one try again.
-				if (current === listed) {
-					current = undefined;
-				}
-			});
-		}
-		return (await current).files;
+	const keep = (listed: Promise<Listing>) => {
+		current = listed;
+		listed.catch(() => {
+			// Whoever asks for the files receives the failure; this only lets the next one try again.
+			if (current === listed) {
+				current = undefined;
+			}
+		});
+		return listed;
 	};
+	const files = async () => (await (current ?? keep(source.list()))).files;
 	const pathOf = (uri: vscode.Uri) =>
 		uri.scheme === root.scheme && uri.authority === root.authority && uri.path.startsWith(base)
 			? uri.path.slice(base.length)
@@ -99,6 +101,11 @@ export function createListedWorkspace(source: ExternalSource, listing: Listing):
 		external: source,
 		relist: () => {
 			current = undefined;
+		},
+		relistIfOutdated: () => {
+			if (current) {
+				void keep(current.then((listed) => (listed.outdated?.() ? source.list() : listed)));
+			}
 		},
 		workspaceFolders: [{ uri: root }],
 		getConfiguration: (section) => vscode.workspace.getConfiguration(section),
