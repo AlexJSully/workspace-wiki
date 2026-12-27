@@ -673,6 +673,24 @@ describe('WikiSiteManager.handleSave and refresh', () => {
 		expect(sent(panelAt(), 'init')).toHaveLength(2);
 	});
 
+	// Granting trust adds the workspace's own value to the setting while the site is open.
+	it('gives an open tab the stylesheets the settings name at the refresh', async () => {
+		const settings: Record<string, unknown> = {};
+		const { manager } = createSiteManager(settings);
+		manager.open();
+		panelAt().receive({ type: 'ready' });
+		await settle();
+
+		settings['site.customCss'] = ['brand.css'];
+		manager.refresh();
+		await settle();
+
+		expect(sent(panelAt(), 'init').map((init) => init.site.customCss)).toEqual([
+			[],
+			['https://file%2B.vscode-resource.vscode-cdn.net/workspace-root/brand.css'],
+		]);
+	});
+
 	it('rescans and re-sends every tab its site on refresh', async () => {
 		const { manager, workspace } = createSiteManager();
 		const findFiles = jest.spyOn(workspace, 'findFiles');

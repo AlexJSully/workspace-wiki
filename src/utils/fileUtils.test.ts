@@ -163,6 +163,13 @@ describe('fileUtils', () => {
 			expect(expandBraces(`{${','.repeat(200_000)}}`)).toHaveLength(1);
 			expect(expandBraces('{a,b}'.repeat(16))).toEqual(['{a,b}'.repeat(16)]);
 		});
+
+		it('leaves a pattern as written when its groups name one alternative but take too long to unwrap', () => {
+			const nested = `${'{'.repeat(20_000)}a${'}'.repeat(20_000)}`;
+
+			expect(expandBraces('{{{a}}}')).toEqual(['a']);
+			expect(expandBraces(nested)).toEqual([nested]);
+		});
 	});
 
 	describe('matchesGlobPattern', () => {

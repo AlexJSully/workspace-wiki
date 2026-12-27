@@ -84,6 +84,9 @@ export function getFileName(path: string): string {
 /** Alternatives one pattern may spell out. Each group multiplies them, so a short pattern can name millions. */
 const MAX_ALTERNATIVES = 1000;
 
+/** Characters read while expanding one pattern. Every group is a pass over the pattern, even one with a single option. */
+const MAX_EXPANSION_CHARACTERS = 1_000_000;
+
 /**
  * Splits a glob at its first `{a,b}` alternation.
  *
@@ -130,13 +133,19 @@ function splitFirstBrace(pattern: string): string[] | undefined {
  *
  * @param pattern The glob
  * @returns Every pattern the alternations spell out, or the pattern alone when it has none or spells
- * out more than {@link MAX_ALTERNATIVES}
+ * out more than {@link MAX_ALTERNATIVES} or takes more than {@link MAX_EXPANSION_CHARACTERS} to expand
  */
 export function expandBraces(pattern: string): string[] {
 	const expanded: string[] = [];
 	const pending = [pattern];
+	let charactersRead = 0;
 
 	for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+		charactersRead += next.length;
+		if (charactersRead > MAX_EXPANSION_CHARACTERS) {
+			return [pattern];
+		}
+
 		const alternatives = splitFirstBrace(next);
 		if (!alternatives) {
 			expanded.push(next);
