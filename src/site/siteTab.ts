@@ -1,5 +1,5 @@
-import { openInEditor, openInPreview } from '@controllers';
 import { findHomePage } from '@site/webview/helpers';
+import { getFileName, mapConcurrently, withoutLinks } from '@utils';
 import * as vscode from 'vscode';
 import { parseViewMessage } from './messages';
 import { loadPageContent } from './pageContent';
@@ -25,7 +25,7 @@ function createNonce(): string {
  */
 export function showFailure(action: string, error: unknown): void {
 	const reason = error instanceof Error ? error.message : String(error);
-	void vscode.window.showErrorMessage(`Workspace Wiki could not ${action}: ${reason}`);
+	void vscode.window.showErrorMessage(withoutLinks(`Workspace Wiki could not ${action}: ${reason}`));
 }
 
 /** One Wiki Site tab: its webview document, and the messages between it and the host. */
@@ -137,10 +137,13 @@ export class WikiSiteTab {
 			case 'openOriginal': {
 				const node = await this.manager.findDoc(message.uri);
 				if (node) {
-					(message.mode === 'editor' ? openInEditor : openInPreview)(node.uri);
+					await this.manager.openOriginal(node.uri, message.mode);
 				}
 				return;
 			}
+			case 'loadMedia':
+				await this.sendMedia(message.uri, message.sources);
+				return;
 			case 'openInNewTab': {
 				const node = await this.manager.findDoc(message.uri);
 				if (node) {
@@ -154,7 +157,8 @@ export class WikiSiteTab {
 					this.post({ type: 'searchPending', query: message.query });
 				}
 				const results = await this.manager.search(message.query);
-				this.post({ type: 'searchResults', query: message.query, results });
+				const unread = await this.manager.countUnread();
+				this.post({ type: 'searchResults', query: message.query, results, ...(unread > 0 && { unread }) });
 				return;
 			}
 		}
@@ -174,6 +178,10 @@ export class WikiSiteTab {
 				this.manager.workspace.fs.readFile(target),
 			);
 			const folder = vscode.Uri.joinPath(node.uri, '..');
+			const external = this.manager.workspace.external !== undefined;
+			const imageSrc = external
+				? encodeURIComponent(getFileName(node.uri.path))
+				: this.webview.asWebviewUri(node.uri).toString();
 			const page: PageData = {
 				uri,
 				title: node.title,
@@ -183,9 +191,12 @@ export class WikiSiteTab {
 				language,
 				truncated,
 				description: node.description,
-				resourceBase: this.webview.asWebviewUri(folder).toString(),
-				rootBase: this.webview.asWebviewUri(this.manager.workspaceFolderOf(node.uri) ?? folder).toString(),
-				fileSrc: kind === 'image' ? this.webview.asWebviewUri(node.uri).toString() : undefined,
+				resourceBase: external ? '' : this.webview.asWebviewUri(folder).toString(),
+				rootBase: external
+					? ''
+					: this.webview.asWebviewUri(this.manager.workspaceFolderOf(node.uri) ?? folder).toString(),
+				fileSrc: kind === 'image' ? imageSrc : undefined,
+				...(external && { external }),
 			};
 			this.post({ type: 'page', page, fragment });
 			if (!this.pageSent) {
@@ -201,6 +212,27 @@ export class WikiSiteTab {
 		}
 	}
 
+	/**
+	 * Sends the images of an external page, which is the only way its webview can show one. Runs only
+	 * when the reader asked for them, on the page the tab is showing.
+	 *
+	 * @param uri `uri.toString()` of the page
+	 * @param sources Each image's `src` as written in the page
+	 */
+	private async sendMedia(uri: string, sources: string[]): Promise<void> {
+		if (!this.manager.workspace.external || this.currentUri !== uri) {
+			return;
+		}
+		await mapConcurrently([...new Set(sources)], async (src) => {
+			try {
+				const image = await this.manager.readImage(src, uri);
+				this.post({ type: 'media', uri, src, ...image });
+			} catch (error) {
+				this.post({ type: 'media', uri, src, error: error instanceof Error ? error.message : String(error) });
+			}
+		});
+	}
+
 	private renderHtml(): string {
 		const { webview } = this;
 		const nonce = createNonce();
@@ -208,11 +240,15 @@ export class WikiSiteTab {
 			webview.asWebviewUri(vscode.Uri.joinPath(this.manager.extensionUri, 'dist', 'webview', file)).toString();
 		const csp = [
 			"default-src 'none'",
-			`img-src ${webview.cspSource} https: data:`,
+			// An external page can load no image itself: the site makes a `blob:` of each one the host sends.
+			`img-src ${this.manager.workspace.external ? 'blob:' : `${webview.cspSource} https: data:`}`,
 			// Mermaid writes inline styles into the diagrams it draws.
 			`style-src ${webview.cspSource} 'unsafe-inline'`,
 			`font-src ${webview.cspSource}`,
 			`script-src 'nonce-${nonce}'`,
+			// `default-src` does not cover these two.
+			"base-uri 'none'",
+			"form-action 'none'",
 		].join('; ');
 
 		return `<!DOCTYPE html>

@@ -21,6 +21,8 @@
 			"@site": ["./src/site"],
 			"@site/*": ["./src/site/*"],
 			"@scanner/*": ["./src/scanner/*"],
+			"@sources": ["./src/sources"],
+			"@sources/*": ["./src/sources/*"],
 			"@controllers": ["./src/controllers"],
 			"@controllers/*": ["./src/controllers/*"],
 			"@tree": ["./src/tree"],

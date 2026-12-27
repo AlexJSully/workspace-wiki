@@ -26,6 +26,8 @@ module.exports = {
 		'^@scanner/(.*)$': '<rootDir>/src/scanner/$1',
 		'^@site$': '<rootDir>/src/site',
 		'^@site/(.*)$': '<rootDir>/src/site/$1',
+		'^@sources$': '<rootDir>/src/sources',
+		'^@sources/(.*)$': '<rootDir>/src/sources/$1',
 		'^@controllers$': '<rootDir>/src/controllers',
 		'^@controllers/(.*)$': '<rootDir>/src/controllers/$1',
 		'^@tree$': '<rootDir>/src/tree',

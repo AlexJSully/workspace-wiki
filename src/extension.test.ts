@@ -5,6 +5,7 @@
 import { WikiSiteManager } from '@site/sitePanel';
 import { WikiTreeSource } from '@tree/wikiTreeSource';
 import { activate, deactivate } from './extension';
+import { ExternalSites } from './sources/openSource';
 import { createMockUri } from './test/mocks';
 
 // Mock the imported modules (vscode is already mocked in setupTests.ts)
@@ -81,6 +82,7 @@ describe('extension', () => {
 				'workspace-wiki.openMarkdown',
 				'workspace-wiki.openPreview',
 				'workspace-wiki.openSite',
+				'workspace-wiki.openSource',
 				'workspace-wiki.refresh',
 				'workspace-wiki.site.copyLink',
 				'workspace-wiki.site.copyPath',
@@ -438,6 +440,46 @@ describe('extension', () => {
 			onSave({ uri: PAGE });
 
 			expect(handleSave).toHaveBeenCalledWith(PAGE);
+		});
+	});
+
+	describe('sites of other repositories and folders', () => {
+		/** Activates the extension with the external sites' methods spied on. */
+		function activateExternal() {
+			const vscode = require('vscode');
+			const open = jest.spyOn(ExternalSites.prototype, 'open').mockResolvedValue();
+			const refresh = jest.spyOn(ExternalSites.prototype, 'refresh').mockReturnValue();
+			const handleSave = jest.spyOn(ExternalSites.prototype, 'handleSave').mockResolvedValue();
+			activate(mockContext as any);
+			const handler = (id: string) =>
+				vscode.commands.registerCommand.mock.calls.find((call: any) => call[0] === id)[1];
+			return { vscode, open, refresh, handleSave, handler };
+		}
+
+		it('asks the user what to open, ignoring anything the command was given', () => {
+			const { open, handler } = activateExternal();
+
+			handler('workspace-wiki.openSource')('evil/repo');
+
+			expect(open).toHaveBeenCalledWith();
+		});
+
+		it('lists repositories again only when the user refreshes, not when a setting changes', () => {
+			const { vscode, refresh, handler } = activateExternal();
+
+			vscode.workspace.onDidChangeConfiguration.mock.calls[0][0]({ affectsConfiguration: () => true });
+			handler('workspace-wiki.refresh')();
+
+			expect(refresh.mock.calls).toEqual([[false], [true]]);
+		});
+
+		it('passes saved documents to them', () => {
+			const { vscode, handleSave } = activateExternal();
+			const uri = createMockUri('/elsewhere/a.md');
+
+			vscode.workspace.onDidSaveTextDocument.mock.calls[0][0]({ uri });
+
+			expect(handleSave).toHaveBeenCalledWith(uri);
 		});
 	});
 

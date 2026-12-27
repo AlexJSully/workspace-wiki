@@ -16,6 +16,9 @@ export const SITE_VIEW_TYPE = 'workspaceWiki.site';
  */
 export const EXTERNAL_SCHEMES: readonly string[] = ['http', 'https', 'mailto', 'tel', 'ftp'];
 
+/** Images a page of an external source loads at most. */
+export const MAX_PAGE_MEDIA = 100;
+
 /** Built-in look of the site. `vscode` follows the active colour theme; the others are fixed palettes. */
 export type SiteTheme = 'vscode' | 'paper' | 'slate' | 'lagoon';
 
@@ -54,6 +57,13 @@ export interface SiteInfo {
 	theme: SiteTheme;
 	/** Webview-loadable URIs of user stylesheets, applied after the theme. */
 	customCss: string[];
+	/** Set when the site shows a repository or folder other than the workspace. */
+	external?: {
+		/** Names this source in the context right-click commands receive. */
+		id: string;
+		/** Whether it is a GitHub repository rather than a folder. */
+		repository: boolean;
+	};
 }
 
 /** Where the site is showing. */
@@ -78,8 +88,13 @@ export interface PageData {
 	resourceBase: string;
 	/** Webview URI of the document's workspace folder, which root-relative (`/…`) image paths resolve against. */
 	rootBase: string;
-	/** Webview URI of the file itself, for image pages, which the webview loads directly. */
+	/**
+	 * What an image page shows: the file's webview URI, which the webview loads directly, or for an
+	 * external source its path from the page's folder, which the webview asks the host for.
+	 */
 	fileSrc?: string;
+	/** Set for a page of an external source, whose media waits for a click and whose links are not live. */
+	external?: boolean;
 	/** Set when the file was larger than the render limit and only its start is shown. */
 	truncated?: boolean;
 	/** The front matter description, shown beneath the title. */
@@ -103,7 +118,9 @@ export interface SearchResult {
 /**
  * Messages the host sends to the webview. `init` carries the part of the tree loaded so far, and each
  * `tree` replaces it until one is `complete`. Until then, `home` names the page the home route
- * shows. A `goto` answering a link carries the page the link was on.
+ * shows. A `goto` answering a link carries the page the link was on. Each image asked for with
+ * `loadMedia` is answered with one `media`, holding its bytes or why there are none. `unread` counts the
+ * pages a search covered by title and path only.
  */
 export type HostToView =
 	| { type: 'init'; site: SiteInfo; tree: SiteNode[]; complete: boolean; home?: string; route?: SiteRoute }
@@ -113,7 +130,9 @@ export type HostToView =
 	| { type: 'pageError'; uri: string; message: string }
 	| { type: 'goto'; uri: string; fragment?: string; fromUri?: string }
 	| { type: 'searchPending'; query: string }
-	| { type: 'searchResults'; query: string; results: SearchResult[] };
+	| { type: 'searchResults'; query: string; results: SearchResult[]; unread?: number }
+	| { type: 'media'; uri: string; src: string; data: Uint8Array<ArrayBuffer>; mimeType: string }
+	| { type: 'media'; uri: string; src: string; error: string };
 
 /** Messages the webview sends to the host. */
 export type ViewToHost =
@@ -126,6 +145,8 @@ export type ViewToHost =
 	| { type: 'openExternal'; url: string; integrated: boolean }
 	| { type: 'openOriginal'; uri: string; mode: 'preview' | 'editor' }
 	| { type: 'openInNewTab'; uri: string }
+	/** The reader chose to load the images of an external page, given as written in it. */
+	| { type: 'loadMedia'; uri: string; sources: string[] }
 	| { type: 'search'; query: string };
 
 /**
@@ -142,6 +163,8 @@ export interface SiteContextData {
 	href?: string;
 	/** `uri.toString()` of the page a link written inside a page sits on. */
 	fromUri?: string;
+	/** The external source the site shows; absent for the workspace's. */
+	site?: string;
 	/** Set so the menu shows only the Wiki Site's commands, not the webview's default Cut, Copy, and Paste. */
 	preventDefaultContextMenuItems?: boolean;
 }

@@ -8,7 +8,7 @@
 [![GitHub](https://img.shields.io/github/license/AlexJSully/workspace-wiki)](https://github.com/AlexJSully/workspace-wiki)
 [![Build Status](https://github.com/AlexJSully/workspace-wiki/actions/workflows/code-qa-js.yaml/badge.svg)](https://github.com/AlexJSully/workspace-wiki/actions)
 
-Workspace Wiki is a VS Code extension that scans your workspace for documentation files (Markdown, MDX, and plain text by default) and presents them in a sidebar tree view for fast preview and editing. It emphasizes readability, predictable ordering (README/index handling, alphabetical directories), and fast access via preview or edit. All operations are local-first and privacy-friendly.
+Workspace Wiki is a VS Code extension that scans your workspace for documentation files (Markdown, MDX, and plain text by default) and presents them in a sidebar tree view for fast preview and editing. It emphasizes readability, predictable ordering (README/index handling, alphabetical directories), and fast access via preview or edit. It reads the files of your workspace, and it reads a public GitHub repository over the network only when you ask it to.
 
 ![Example gif and user flow of the Workspace Wiki extension](https://github.com/AlexJSully/workspace-wiki/blob/main/media/example.gif?raw=true)
 
@@ -24,10 +24,11 @@ Workspace Wiki is a VS Code extension that scans your workspace for documentatio
 - **Intelligent File Exclusion:** Respects `.gitignore` patterns, including nested files and negation rules, plus configurable exclude globs to hide unwanted files.
 - **Preview & Edit:** By default, single-click opens the best surface for the file type (`workspaceWiki.defaultOpenMode: "preview"`), and double-click opens the source in the full editor.
 - **Wiki Site:** Open your docs as a documentation site in an editor tab, with a navigation tree, breadcrumbs, an "On this page" outline, and full-text search. Markdown (with Mermaid diagrams), HTML, source files, and images are rendered; the header shows your workspace name and logo. Works in VS Code for the Web too.
+- **Other Repositories and Folders:** Read a public GitHub repository, or a folder outside your workspace, in the Wiki Site without cloning or opening it.
 - **Refresh:** Update the tree and the Wiki Site on demand with the Refresh action; it also re-scans automatically when `workspaceWiki` settings change or a workspace folder is added or removed.
 - **Configurable:** Supported file types, excludes, open modes, and title formatting are configurable via settings.
 - **Multi-root Support:** Works with multi-root workspaces, scoping each folder's `.gitignore` rules and search depth to that folder.
-- **Privacy:** No telemetry, no cloud sync, local-only by default.
+- **Privacy:** No telemetry, no cloud sync, no sign-in. The extension contacts GitHub only for repositories you open, and [one setting](#workspacewikisiteopenothersources) turns that off.
 
 ## Requirements
 
@@ -229,6 +230,10 @@ Image shown beside the workspace name in the site header and on its tab, relativ
 
 VS Code can only draw `.svg`, `.png`, `.jpg`, `.gif`, or `.webp` images on a tab, so an `.ico` appears in the header only, and the tab uses one of those images if the workspace has one. Without one, or when the workspace is not on a local or remote file system, as in VS Code for the Web, the tab shows the Workspace Wiki icon.
 
+#### `workspaceWiki.site.openOtherSources`
+
+Allow **Open Wiki Site for a Repository or Folder…** (default: `true`). The repository option reads from GitHub over the network. When `false`, the command is hidden, any repository or folder it opened closes, and every request is refused. It is a user setting, so a workspace cannot change it.
+
 ## Using the Wiki Site
 
 Click the book icon in the Workspace Wiki view's title bar, or run **Workspace Wiki: Open Wiki Site**, to read your docs as a site. Right-click a wiki file in the sidebar, the Explorer, or its editor tab and choose **Open in Wiki Site** to open it there.
@@ -239,5 +244,20 @@ Click the book icon in the Workspace Wiki view's title bar, or run **Workspace W
 - **External links:** a click opens the link the way VS Code opens external links, normally in your default browser; a middle click on a web link opens it in a new tab of VS Code's integrated browser, or the Simple Browser where VS Code has no integrated browser, and otherwise in your default browser.
 
 PDFs, Office documents, and other binary files are not rendered; their page offers to open the file in its own editor.
+
+### Reading another repository or folder
+
+Run **Workspace Wiki: Open Wiki Site for a Repository or Folder…** and choose one:
+
+- **GitHub repository…** takes `owner/name`, `owner/name@branch`, `owner/name/folder`, or a `github.com` address. Only public repositories open. To read a private one, clone it and open its folder.
+- **Folder on disk…** takes any folder on your computer, or on the SSH, WSL, or dev container machine VS Code is connected to.
+
+These pages are not yours, so the site is careful with them:
+
+- **Images do not load** until you click **Load media**, once per page. Images from other sites never load.
+- **Links that leave the wiki ask first**, showing the address that opens. An address longer than 500 characters is cut short, and the question says how many characters are missing.
+- **Nothing is cloned or saved to disk.** The text read for a search is held in memory, at most until you close the source's tabs. The last five sources you opened are remembered on your computer, and the same command can clear them.
+
+For a repository, the extension sends read-only requests to `api.github.com` and `raw.githubusercontent.com`: for the file list, for each page and image you load, and for up to 300 pages the first time you search after opening or refreshing. GitHub receives your IP address and the names of the repository and files. No account, token, or cookie is sent.
 
 **Enjoy using Workspace Wiki!**

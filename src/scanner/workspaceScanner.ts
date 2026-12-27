@@ -113,8 +113,9 @@ export async function scanWorkspaceDocs(workspace: WorkspaceLike): Promise<vscod
 	const exclude = !showIgnoredFiles && excludeGlobs.length > 0 ? `{${excludeGlobs.join(',')}}` : undefined;
 	const [ignoreIndex, ...found] = await Promise.all([
 		// findFiles takes a single glob with no way to spell negation, so .gitignore is resolved
-		// separately and applied as a filter below.
-		showIgnoredFiles ? null : buildIgnoreIndex(workspace, excludeGlobs),
+		// separately and applied as a filter below. A repository lists only what was committed, which
+		// a .gitignore has no say over.
+		showIgnoredFiles || workspace.external?.repository ? null : buildIgnoreIndex(workspace, excludeGlobs),
 		...patterns.map((pattern) => workspace.findFiles(pattern, exclude, undefined)),
 	]);
 

@@ -151,8 +151,8 @@ function compileGlob(pattern: string): (path: string) => boolean {
 
 		// Handle anchoring based on pattern
 		if (pattern.startsWith('**/')) {
-			// **/ at start means match anywhere
-			regexPattern = regexPattern;
+			// **/ at start means match anywhere, which an unanchored expression does without a leading `.*`
+			regexPattern = regexPattern.slice(2);
 		} else if (pattern.startsWith('/')) {
 			// / at start means match from root
 			regexPattern = '^' + regexPattern.substring(1);

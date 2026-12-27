@@ -1,4 +1,5 @@
 import {
+	canOpenOtherSources,
 	getAcronymCasing,
 	getAutoRevealSettings,
 	getDefaultOpenMode,
@@ -54,6 +55,19 @@ describe('configUtils', () => {
 
 			expect(mockVscode.workspace.getConfiguration).toHaveBeenCalledWith('workspaceWiki');
 			expect(config).toBe(mockConfig);
+		});
+	});
+
+	describe('canOpenOtherSources', () => {
+		test.each([
+			{ value: true, allowed: true },
+			{ value: false, allowed: false },
+			{ value: 'yes', allowed: false },
+		])('is $allowed when the setting is $value', ({ value, allowed }) => {
+			mockConfig.get.mockReturnValue(value);
+
+			expect(canOpenOtherSources()).toBe(allowed);
+			expect(mockConfig.get).toHaveBeenCalledWith('site.openOtherSources', true);
 		});
 	});
 

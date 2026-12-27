@@ -34,6 +34,7 @@ The Settings Manager reads and applies user configuration for the Workspace Wiki
 - `workspaceWiki.site.theme`: Look of the [Wiki Site](./wiki-site.md): `vscode` (follows the colour theme), `paper`, `slate`, or `lagoon` (default: `vscode`). High-contrast colour themes always use `vscode`.
 - `workspaceWiki.site.customCss`: Stylesheets, as paths relative to the first workspace folder, loaded after the theme (default: none).
 - `workspaceWiki.site.logo`: Image for the site header and tab, relative to the first workspace folder (default: empty, which searches the workspace for a favicon or logo). A tab can show only `.svg`, `.png`, `.jpg`, `.gif`, or `.webp`, so an `.ico` appears in the header only.
+- `workspaceWiki.site.openOtherSources`: Allow **Open Wiki Site for a Repository or Folder…**, which reads repositories from GitHub over the network (default: `true`). When `false`, the command is hidden, open sources close, and every request is refused. It has `application` scope, so a workspace cannot set it. See [Other repositories and folders](./wiki-site.md#other-repositories-and-folders).
 
 ## Example
 

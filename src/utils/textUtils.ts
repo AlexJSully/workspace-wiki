@@ -64,13 +64,17 @@ function readStringField(data: Record<string, unknown>, key: string): string | n
 /**
  * Extracts title and description from YAML front matter in a Markdown or MDX file.
  *
- * Reads through `vscode.workspace.fs`, so it works against any file system provider — local disk,
+ * Reads through `vscode.workspace.fs` by default, so it works against any file system provider — local disk,
  * remote, or a virtual workspace such as `vscode-vfs://` on VS Code Web.
  *
  * @param uri - The URI of the Markdown or MDX file
+ * @param fs - The file system to read it from
  * @returns Promise resolving to the `title` and `description` from front matter, or nulls when absent, unreadable, or not a `.md`/`.markdown`/`.mdx` file
  */
-export async function extractFrontMatter(uri: vscode.Uri): Promise<FrontMatterData> {
+export async function extractFrontMatter(
+	uri: vscode.Uri,
+	fs: Pick<vscode.FileSystem, 'readFile'> = vscode.workspace.fs,
+): Promise<FrontMatterData> {
 	if (!uri || typeof uri.path !== 'string') {
 		return { title: null, description: null };
 	}
@@ -82,7 +86,7 @@ export async function extractFrontMatter(uri: vscode.Uri): Promise<FrontMatterDa
 			return { title: null, description: null };
 		}
 
-		const contentBytes = await vscode.workspace.fs.readFile(uri);
+		const contentBytes = await fs.readFile(uri);
 		const content = new TextDecoder().decode(contentBytes);
 
 		const data = parseFrontMatter(content);
@@ -111,6 +115,17 @@ export async function extractFrontMatter(uri: vscode.Uri): Promise<FrontMatterDa
 export async function extractFrontMatterTitle(uri: vscode.Uri): Promise<string | null> {
 	const frontMatter = await extractFrontMatter(uri);
 	return frontMatter.title;
+}
+
+/**
+ * Writes square brackets as round ones, since VS Code turns `[text](command:…)` in a notification into a
+ * link that runs the command.
+ *
+ * @param text Notification text that may hold a name someone else chose
+ * @returns The text, which no longer holds a link
+ */
+export function withoutLinks(text: string): string {
+	return text.replaceAll('[', '(').replaceAll(']', ')');
 }
 
 /**

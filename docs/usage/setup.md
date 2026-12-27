@@ -20,6 +20,10 @@ The same installation steps apply in VS Code for the Web (vscode.dev, github.dev
 
 `npm run run-in-browser` builds both bundles and opens the browser editor against the [`example`](../../example/README.md) workspace. To attach a debugger instead, use the "Run Web Extension" configuration in [`launch.json`](../../.vscode/launch.json), which starts the Web Worker extension host with debugging enabled.
 
+### Debugging in a desktop window
+
+The "Run Extension" configuration in [`launch.json`](../../.vscode/launch.json) sets `autoAttachChildProcesses`, and a launch configuration of your own needs it too. VS Code 1.151 on macOS loads the system certificates in a worker thread before an extension's first request. Under the debugger that thread waits until the debugger attaches to it, so without the setting opening a repository fails after 30 seconds with "It took too long to connect to GitHub". `autoAttachSmartPattern` keeps the debugger off the processes other extensions start.
+
 ## Configuration
 
 The extension works out-of-the-box, but you can customize it via settings:

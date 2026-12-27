@@ -2,10 +2,11 @@
  * The Wiki Site's main-area views, built from data alone. Interactive elements carry data attributes
  * (`data-uri`, `data-open`, `data-home`) that the app's single click handler acts on.
  */
-import type { PageData, SearchResult, SiteNode } from '@site/protocol';
+import type { PageData, SearchResult, SiteInfo, SiteNode } from '@site/protocol';
 import { el, pageCount, pageLink } from './dom';
 import { flattenFiles, splitByRanges } from './helpers';
 import { breadcrumbs } from './navTree';
+import { mediaPlaceholder } from './pageMedia';
 import { highlightCode, renderDocument } from './render';
 
 /**
@@ -13,16 +14,21 @@ import { highlightCode, renderDocument } from './render';
  *
  * @param page The page
  * @param tree The wiki tree, for the breadcrumbs
+ * @param inRepository Whether the page's file is on github.com, rather than one VS Code can open
  * @returns The article, and its body, which holds the document's headings and diagrams
  */
-export function pageView(page: PageData, tree: SiteNode[]): { article: HTMLElement; body: HTMLElement } {
+export function pageView(
+	page: PageData,
+	tree: SiteNode[],
+	inRepository = false,
+): { article: HTMLElement; body: HTMLElement } {
 	const article = el('article', `page page-${page.kind}`);
 	article.dataset.testid = 'page';
 	article.dataset.kind = page.kind;
 
 	const body = el('div', 'page-body');
 	body.dataset.testid = 'page-body';
-	body.append(...pageBody(page));
+	body.append(...pageBody(page, inRepository));
 
 	// A document opening with its own H1 keeps it as the page title rather than showing two.
 	const first = body.firstElementChild;
@@ -35,7 +41,7 @@ export function pageView(page: PageData, tree: SiteNode[]): { article: HTMLEleme
 	if (page.description) {
 		header.append(el('p', 'page-lede', page.description));
 	}
-	header.append(sourceBar(page));
+	header.append(sourceBar(page, inRepository));
 
 	if (page.truncated) {
 		body.prepend(el('p', 'page-notice', 'This file is larger than 1 MB, so only its beginning is shown.'));
@@ -49,9 +55,10 @@ export function pageView(page: PageData, tree: SiteNode[]): { article: HTMLEleme
  * Builds the body of a page for its kind.
  *
  * @param page The page
+ * @param inRepository Whether the page's file is on github.com
  * @returns The body's contents
  */
-function pageBody(page: PageData): Node[] {
+function pageBody(page: PageData, inRepository: boolean): Node[] {
 	switch (page.kind) {
 		case 'markdown':
 		case 'html':
@@ -65,6 +72,10 @@ function pageBody(page: PageData): Node[] {
 		}
 		case 'image': {
 			const figure = el('figure', 'image-page');
+			if (page.external) {
+				figure.append(mediaPlaceholder({ kind: 'Image', alt: page.title, src: page.fileSrc }));
+				return [figure];
+			}
 			const image = el('img');
 			image.src = page.fileSrc ?? '';
 			image.alt = page.title;
@@ -79,7 +90,9 @@ function pageBody(page: PageData): Node[] {
 				el(
 					'p',
 					undefined,
-					'It is not a text, Markdown, HTML, or image file. Open it to view it in its own editor.',
+					`It is not a text, Markdown, HTML, or image file. ${
+						inRepository ? 'View it on GitHub instead.' : 'Open it to view it in its own editor.'
+					}`,
 				),
 			);
 			return [note];
@@ -88,16 +101,18 @@ function pageBody(page: PageData): Node[] {
 }
 
 /**
- * Builds the bar under a page's title: its path and the buttons that open the original file.
+ * Builds the bar under a page's title: its path and the buttons that open the original file, which for
+ * a repository is one button to its page on github.com.
  *
  * @param page The page
+ * @param inRepository Whether the page's file is on github.com
  * @returns The bar
  */
-function sourceBar(page: PageData): HTMLElement {
+function sourceBar(page: PageData, inRepository: boolean): HTMLElement {
 	const path = el('code', 'page-path', page.path);
 	path.dataset.testid = 'page-path';
 
-	const preview = el('button', 'button', 'Open preview');
+	const preview = el('button', 'button', inRepository ? 'View on GitHub' : 'Open preview');
 	preview.type = 'button';
 	preview.dataset.open = 'preview';
 	preview.dataset.testid = 'open-preview';
@@ -107,7 +122,7 @@ function sourceBar(page: PageData): HTMLElement {
 	edit.dataset.testid = 'edit-source';
 
 	const actions = el('div', 'page-actions');
-	actions.append(preview, edit);
+	actions.append(preview, ...(inRepository ? [] : [edit]));
 	const bar = el('div', 'page-source');
 	bar.append(path, actions);
 	return bar;
@@ -119,9 +134,10 @@ function sourceBar(page: PageData): HTMLElement {
  *
  * @param name The site name
  * @param tree The wiki tree
+ * @param external Set when the site shows a repository or folder other than the workspace
  * @returns The landing page
  */
-export function landingView(name: string, tree: SiteNode[]): HTMLElement {
+export function landingView(name: string, tree: SiteNode[], external?: SiteInfo['external']): HTMLElement {
 	const landing = el('section', 'landing');
 	landing.dataset.testid = 'landing';
 	landing.append(el('h1', 'page-title', name));
@@ -130,13 +146,16 @@ export function landingView(name: string, tree: SiteNode[]): HTMLElement {
 			el(
 				'p',
 				'page-lede',
-				'No documents match your Workspace Wiki settings yet. Add Markdown files, or widen “Supported Extensions” and “Include Globs” in settings.',
+				external
+					? 'No documents here match your Workspace Wiki settings. “Supported Extensions” and “Include Globs” in settings decide which files are shown.'
+					: 'No documents match your Workspace Wiki settings yet. Add Markdown files, or widen “Supported Extensions” and “Include Globs” in settings.',
 			),
 		);
 		return landing;
 	}
 
-	landing.append(el('p', 'page-lede', `${pageCount(flattenFiles(tree).length)} in this workspace.`));
+	const place = external ? (external.repository ? 'repository' : 'folder') : 'workspace';
+	landing.append(el('p', 'page-lede', `${pageCount(flattenFiles(tree).length)} in this ${place}.`));
 	const list = el('ul', 'landing-list');
 	for (const node of tree) {
 		const files = node.type === 'folder' ? flattenFiles(node.children ?? []) : [node];
@@ -158,9 +177,10 @@ export function landingView(name: string, tree: SiteNode[]): HTMLElement {
  *
  * @param query The query
  * @param results The results
+ * @param unread How many pages were searched by title and path only
  * @returns The results page
  */
-export function resultsView(query: string, results: SearchResult[]): HTMLElement {
+export function resultsView(query: string, results: SearchResult[], unread = 0): HTMLElement {
 	const section = el('section', 'results');
 	section.dataset.testid = 'search-results';
 	const summary =
@@ -168,6 +188,11 @@ export function resultsView(query: string, results: SearchResult[]): HTMLElement
 			? 'No pages match. Try fewer or different words.'
 			: `${results.length} ${results.length === 1 ? 'page matches' : 'pages match'}.`;
 	section.append(el('h1', 'page-title', `Results for “${query}”`), el('p', 'page-lede', summary));
+	if (unread > 0) {
+		const note = el('p', 'page-notice', `${pageCount(unread)} could be searched by title and path only.`);
+		note.dataset.testid = 'search-unread';
+		section.append(note);
+	}
 
 	const list = el('ol', 'result-list');
 	for (const result of results) {

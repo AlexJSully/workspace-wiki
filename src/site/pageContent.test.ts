@@ -1,5 +1,5 @@
 import { createMockUri } from '../test/mocks';
-import { MAX_RENDER_BYTES, classifyFile, loadPageContent, looksBinary } from './pageContent';
+import { MAX_RENDER_BYTES, classifyFile, imageTypeOf, loadPageContent, looksBinary } from './pageContent';
 
 describe('classifyFile', () => {
 	test.each([
@@ -23,6 +23,18 @@ describe('classifyFile', () => {
 		{ name: 'notebook.ipynb', expected: 'code' },
 	])('classifies $name as $expected', ({ name, expected }) => {
 		expect(classifyFile(name)).toBe(expected);
+	});
+});
+
+describe('imageTypeOf', () => {
+	test.each([
+		{ name: 'logo.png', type: 'image/png' },
+		{ name: 'docs/Photo.JPG', type: 'image/jpeg' },
+		{ name: 'flow.svg', type: 'image/svg+xml' },
+		{ name: 'page.html', type: undefined },
+		{ name: 'png', type: undefined },
+	])('gives $name the type $type', ({ name, type }) => {
+		expect(imageTypeOf(name)).toBe(type);
 	});
 });
 

@@ -14,6 +14,15 @@ describe('Links', () => {
 		]);
 	});
 
+	it('keeps the click on a link from the window, where VS Code would open the link a second time', () => {
+		cy.window().then((win) => win.addEventListener('click', cy.stub().as('windowClick')));
+
+		cy.contains('a', 'Example site').click();
+
+		cy.hostReceived('openExternal').should('have.length', 1);
+		cy.get('@windowClick').should('not.have.been.called');
+	});
+
 	it('opens an external link in the integrated browser on a middle click', () => {
 		cy.contains('a', 'Example site').trigger('auxclick', { button: 1 });
 		cy.hostReceived('openExternal').should('deep.equal', [

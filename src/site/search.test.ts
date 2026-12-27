@@ -95,6 +95,17 @@ describe('SearchIndex', () => {
 		expect(readFile).toHaveBeenCalledTimes(1);
 	});
 
+	it('counts the documents past its limit, and those it could not read, as searched by title only', async () => {
+		const readFile = createReader({ '/workspace-root/a.md': 'alpha', '/workspace-root/c.md': 'alpha' });
+		const index = new SearchIndex(readFile);
+		await index.setFiles([node('a.md', 'A'), node('gone.md', 'Gone'), node('c.md', 'Third')], 2);
+
+		expect(await index.countUnread()).toBe(2);
+		expect((await index.search('alpha')).map((result) => result.title)).toEqual(['A']);
+		expect((await index.search('third')).map((result) => result.title)).toEqual(['Third']);
+		expect(readFile).toHaveBeenCalledTimes(2);
+	});
+
 	it('re-reads every document after the file list changes', async () => {
 		const files = { '/workspace-root/a.md': 'old' };
 		const readFile = createReader(files);
@@ -106,6 +117,29 @@ describe('SearchIndex', () => {
 		index.setFiles([node('a.md', 'A')]);
 
 		expect((await index.search('new')).map((result) => result.title)).toEqual(['A']);
+	});
+
+	it('starts no more reads once cleared, and reads again when given files', async () => {
+		const files = Array.from({ length: 100 }, (_, i) => node(`p${i}.md`, `P${i}`));
+		let answer = () => {};
+		const answered = new Promise<void>((resolve) => (answer = resolve));
+		const readFile = jest.fn(async () => {
+			await answered;
+			return new TextEncoder().encode('alpha');
+		});
+		const index = new SearchIndex(readFile);
+		const reading = index.setFiles(files);
+		const started = readFile.mock.calls.length;
+
+		index.clear();
+		answer();
+		await reading;
+
+		expect(started).toBeLessThan(files.length);
+		expect(readFile).toHaveBeenCalledTimes(started);
+		index.setFiles(files);
+		expect(await index.search('alpha')).not.toEqual([]);
+		expect(await index.countUnread()).toBe(0);
 	});
 
 	it('updates one saved document in place', async () => {
