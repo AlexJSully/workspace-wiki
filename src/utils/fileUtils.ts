@@ -81,17 +81,19 @@ export function getFileName(path: string): string {
 	return parts[parts.length - 1] || '';
 }
 
+/** Alternatives one pattern may spell out. Each group multiplies them, so a short pattern can name millions. */
+const MAX_ALTERNATIVES = 1000;
+
 /**
- * Expands the `{a,b}` alternations of a glob into one pattern per alternative, as VS Code's own glob
- * matcher reads them. Nested groups expand fully; a brace with no closing partner is left as written.
+ * Splits a glob at its first `{a,b}` alternation.
  *
  * @param pattern The glob
- * @returns Every pattern the alternations spell out, or the pattern alone when it has none
+ * @returns The pattern once per alternative, or undefined when it has no alternation or never closes it
  */
-export function expandBraces(pattern: string): string[] {
+function splitFirstBrace(pattern: string): string[] | undefined {
 	const open = pattern.indexOf('{');
 	if (open === -1) {
-		return [pattern];
+		return undefined;
 	}
 
 	// Find the matching close brace and the top-level commas between them.
@@ -113,15 +115,42 @@ export function expandBraces(pattern: string): string[] {
 		}
 	}
 	if (close === -1) {
-		return [pattern];
+		return undefined;
 	}
 
 	const head = pattern.slice(0, open);
 	const tail = pattern.slice(close + 1);
 	const bounds = [open, ...commas, close];
-	const alternatives = bounds.slice(0, -1).map((start, index) => pattern.slice(start + 1, bounds[index + 1]));
+	return bounds.slice(0, -1).map((start, index) => `${head}${pattern.slice(start + 1, bounds[index + 1])}${tail}`);
+}
 
-	return alternatives.flatMap((alternative) => expandBraces(`${head}${alternative}${tail}`));
+/**
+ * Expands the `{a,b}` alternations of a glob into one pattern per alternative, as VS Code's own glob
+ * matcher reads them. Nested groups expand fully; a brace with no closing partner is left as written.
+ *
+ * @param pattern The glob
+ * @returns Every pattern the alternations spell out, or the pattern alone when it has none or spells
+ * out more than {@link MAX_ALTERNATIVES}
+ */
+export function expandBraces(pattern: string): string[] {
+	const expanded: string[] = [];
+	const pending = [pattern];
+
+	for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+		const alternatives = splitFirstBrace(next);
+		if (!alternatives) {
+			expanded.push(next);
+			continue;
+		}
+
+		// Every pending pattern gives at least one more.
+		if (expanded.length + pending.length + alternatives.length > MAX_ALTERNATIVES) {
+			return [pattern];
+		}
+		pending.push(...alternatives.reverse());
+	}
+
+	return expanded;
 }
 
 /** Compiled matchers by pattern, so a pattern applied to every file of a scan is converted once. */
@@ -130,63 +159,88 @@ const compiledGlobs = new Map<string, ((path: string) => boolean)[]>();
 const MAX_COMPILED_GLOBS = 500;
 
 /**
+ * Matches a whole path against a glob's `*`, `**`, and `?`.
+ *
+ * On a mismatch it resumes from the last `*`, then the last `**`, and never an earlier one. A regular
+ * expression retries every combination, so a pattern with a few wildcards could take minutes.
+ *
+ * @param glob A lowercased glob with no `{a,b}` alternations
+ * @param path A lowercased, forward-slash path
+ * @returns `true` when the glob describes the entire path
+ */
+function matchesWildcards(glob: string, path: string): boolean {
+	let globIndex = 0;
+	let pathIndex = 0;
+	// Where the glob continues after its last `*` and `**`, and how much of the path each has taken.
+	let afterStar = -1;
+	let starEnd = 0;
+	let afterDoubleStar = -1;
+	let doubleStarEnd = 0;
+
+	while (pathIndex < path.length) {
+		const char = glob[globIndex];
+
+		if (glob.startsWith('**', globIndex)) {
+			globIndex += 2;
+			afterDoubleStar = globIndex;
+			doubleStarEnd = pathIndex;
+			afterStar = -1;
+		} else if (char === '*') {
+			globIndex++;
+			afterStar = globIndex;
+			starEnd = pathIndex;
+		} else if (char === path[pathIndex] || (char === '?' && path[pathIndex] !== '/')) {
+			globIndex++;
+			pathIndex++;
+		} else if (afterStar !== -1 && path[starEnd] !== '/') {
+			starEnd++;
+			pathIndex = starEnd;
+			globIndex = afterStar;
+		} else if (afterDoubleStar !== -1) {
+			doubleStarEnd++;
+			pathIndex = doubleStarEnd;
+			globIndex = afterDoubleStar;
+			afterStar = -1;
+		} else {
+			return false;
+		}
+	}
+
+	// Only asterisks can match the nothing that is left.
+	return /^\**$/.test(glob.slice(globIndex));
+}
+
+/**
  * Converts one glob, after brace expansion, to a matcher over a lowercased, forward-slash path.
  *
  * @param pattern A glob with no `{a,b}` alternations
- * @returns The matcher; a pattern that does not form a valid expression matches by substring
+ * @returns The matcher
  */
 function compileGlob(pattern: string): (path: string) => boolean {
-	try {
-		let regexPattern = pattern.toLowerCase();
+	const glob = pattern.toLowerCase();
 
-		// Escape special regex characters except glob ones
-		regexPattern = regexPattern.replace(/[.+^${}()|[\]\\]/g, '\\$&');
-
-		// Handle glob patterns
-		regexPattern = regexPattern
-			.replace(/\*\*/g, '___DOUBLESTAR___') // Placeholder for **
-			.replace(/\*/g, '[^/]*') // * matches any characters except /
-			.replace(/___DOUBLESTAR___/g, '.*') // ** matches any characters including /
-			.replace(/\?/g, '[^/]'); // ? matches any single character except /
-
-		// Handle anchoring based on pattern
-		if (pattern.startsWith('**/')) {
-			// **/ at start means match anywhere, which an unanchored expression does without a leading `.*`
-			regexPattern = regexPattern.slice(2);
-		} else if (pattern.startsWith('/')) {
-			// / at start means match from root
-			regexPattern = '^' + regexPattern.substring(1);
-		} else if (pattern.includes('/')) {
-			// Contains slash but doesn't start with ** or /, match from any directory boundary
-			regexPattern = '(^|/)' + regexPattern;
-		} else {
-			// No slash, match filename only (no directories allowed)
-			regexPattern = '^' + regexPattern;
-		}
-
-		// Ensure proper ending
-		if (pattern.endsWith('/**')) {
-			// Ends with /**, already handled by .* conversion
-		} else {
-			regexPattern = regexPattern + '$';
-		}
-
-		const regex = new RegExp(regexPattern);
-		return (path) => regex.test(path);
-	} catch {
-		// If regex is invalid, do simple string matching
-		const needle = pattern.toLowerCase();
-		return (path) => path.includes(needle);
+	if (glob.startsWith('/')) {
+		// / at start means match from root
+		const fromRoot = glob.slice(1);
+		return (path) => matchesWildcards(fromRoot, path);
 	}
+	if (glob.startsWith('**/') || !glob.includes('/')) {
+		// **/ at start means match anywhere; no slash means match the filename only
+		return (path) => matchesWildcards(glob, path);
+	}
+
+	// Contains slash but doesn't start with ** or /, match from any directory boundary
+	const anywhere = `**/${glob}`;
+	return (path) => matchesWildcards(glob, path) || matchesWildcards(anywhere, path);
 }
 
 /**
  * Checks if a file path matches any of the given glob patterns
  *
- * Patterns are converted to regular expressions: `**` matches across path segments, though a leading
- * `**\/` needs at least one `/` before the rest, so it never matches a bare file name; `*` matches
- * within a segment, `?` matches a single non-slash character, and `{a,b}` matches either alternative.
- * An invalid pattern falls back to a substring match. Each pattern is converted once and reused.
+ * `**` matches across path segments, though a leading `**\/` needs at least one `/` before the rest,
+ * so it never matches a bare file name; `*` matches within a segment, `?` matches a single non-slash
+ * character, and `{a,b}` matches either alternative. Every other character stands for itself. Each
+ * pattern is converted once and reused.
  *
  * @param filePath The file path to test
  * @param patterns The glob patterns to match against

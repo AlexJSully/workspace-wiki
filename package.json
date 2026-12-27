@@ -24,7 +24,12 @@
 	"capabilities": {
 		"virtualWorkspaces": true,
 		"untrustedWorkspaces": {
-			"supported": true
+			"supported": "limited",
+			"description": "The commands and Wiki Site stylesheets a workspace sets apply only once it is trusted.",
+			"restrictedConfigurations": [
+				"workspaceWiki.openWith",
+				"workspaceWiki.site.customCss"
+			]
 		}
 	},
 	"icon": "media/icon.png",

@@ -154,6 +154,15 @@ describe('fileUtils', () => {
 		])('expands $pattern', ({ pattern, expected }) => {
 			expect(expandBraces(pattern)).toEqual(expected);
 		});
+
+		it('leaves a pattern spelling out more than a thousand alternatives as written', () => {
+			const thousand = `{${Array.from({ length: 1000 }, (_, i) => i).join(',')}}`;
+
+			expect(expandBraces(thousand)).toHaveLength(1000);
+			expect(expandBraces(`{x,${thousand}}`)).toEqual([`{x,${thousand}}`]);
+			expect(expandBraces(`{${','.repeat(200_000)}}`)).toHaveLength(1);
+			expect(expandBraces('{a,b}'.repeat(16))).toEqual(['{a,b}'.repeat(16)]);
+		});
 	});
 
 	describe('matchesGlobPattern', () => {
@@ -195,6 +204,42 @@ describe('fileUtils', () => {
 			{ path: '/a/docs/c.md.bak', pattern: '**/docs/*.md', expected: false },
 		])('should match brace alternatives: $path against $pattern', ({ path, pattern, expected }) => {
 			expect(matchesGlobPattern(path, [pattern])).toBe(expected);
+		});
+
+		test.each([
+			{ path: '/docs/a/b.md', pattern: '**/docs/*b.md', expected: false, rule: 'an asterisk stops at a slash' },
+			{ path: '/docs/a/b.md', pattern: '**/docs/**b.md', expected: true, rule: 'two asterisks cross one' },
+			{ path: '/ab/a/abc', pattern: '**/a*c', expected: true, rule: 'a later folder is tried when one fails' },
+			{ path: '/x/ababc', pattern: '**/*abc', expected: true, rule: 'an asterisk takes a repeated start' },
+			{
+				path: '/a/b/x/b/c',
+				pattern: '**/a/**/b/c',
+				expected: true,
+				rule: 'two asterisks take a repeated folder',
+			},
+			{ path: 'docs/a.md', pattern: '/docs/*.md', expected: true, rule: 'a leading slash means the root' },
+			{
+				path: 'x/docs/a.md',
+				pattern: '/docs/*.md',
+				expected: false,
+				rule: 'a leading slash means only the root',
+			},
+			{ path: 'x/docs/a.md', pattern: 'docs/*.md', expected: true, rule: 'a folder path matches at any folder' },
+			{ path: 'xdocs/a.md', pattern: 'docs/*.md', expected: false, rule: 'a folder path starts a folder name' },
+			{ path: '/docs', pattern: '**/docs/**', expected: false, rule: 'a folder pattern needs its slash' },
+		])('$rule: $path against $pattern', ({ path, pattern, expected }) => {
+			expect(matchesGlobPattern(path, [pattern])).toBe(expected);
+		});
+
+		// A workspace sets these patterns, so one must not be able to stall the extension.
+		test.each([
+			{ kind: 'asterisks', path: `/${'a'.repeat(120)}.md`, pattern: `**/${'*a'.repeat(6)}b` },
+			{ kind: 'double asterisks', path: `/${'a/'.repeat(60)}c`, pattern: `${'**/a/'.repeat(8)}b` },
+		])('rejects a path in under a second against many $kind', ({ path, pattern }) => {
+			const started = performance.now();
+
+			expect(matchesGlobPattern(path, [pattern])).toBe(false);
+			expect(performance.now() - started).toBeLessThan(1000);
 		});
 
 		it('gives the same answers after more patterns than it caches', () => {

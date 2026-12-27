@@ -213,6 +213,7 @@ The variables are `--wiki-bg`, `--wiki-fg`, `--wiki-muted`, `--wiki-border`, `--
 Page content comes from the workspace and is not trusted, so the webview is treated as untrusted too: every URI it names is checked by the host before the host acts on it.
 
 - The webview's Content Security Policy allows scripts only with a per-load nonce; images from the extension, the workspace, `https:`, and `data:`; styles from the extension and inline (Mermaid writes inline styles into its diagrams); and no `fetch` or other connections, `<base>` address, or form submission.
+- `workspaceWiki.site.customCss` from a workspace loads only once the workspace is trusted; see [Untrusted Workspaces](./settings.md#untrusted-workspaces).
 - `localResourceRoots` is the extension's `dist/webview` and `media` folders plus the workspace folders.
 - [Pages from another source](#pages-from-another-source) have a narrower policy and further checks.
 - Markdown and HTML pass through DOMPurify, which removes scripts, event handlers, and `javascript:` URLs; `<style>`, `<form>`, `<iframe>`, `<object>`, `<embed>`, `<base>`, `<meta>`, and `<link>` are removed as well. Every `data-*` attribute a document writes is removed, so a page cannot set the `data-vscode-context` a right-click command acts on or the `data-uri` a click follows.

@@ -17,7 +17,7 @@ The Settings Manager reads and applies user configuration for the Workspace Wiki
 ### File Opening & Display
 
 - `workspaceWiki.defaultOpenMode`: `preview` or `editor` (default: `preview`).
-- `workspaceWiki.openWith`: Commands to use for opening different file types (default: `workspace-wiki.openMarkdown` for `.md`/`.markdown`/`.mdx`, `vscode.open` for `.txt`). `workspace-wiki.openMarkdown` is a command this extension registers, not a VS Code one; it picks the best Markdown surface the running VS Code offers, described in [Preview/Open Controller](./preview-controller.md). An extension with no entry opens with `vscode.open`.
+- `workspaceWiki.openWith`: Commands to use for opening different file types (default: `workspace-wiki.openMarkdown` for `.md`/`.markdown`/`.mdx`, `vscode.open` for `.txt`). `workspace-wiki.openMarkdown` is a command this extension registers, not a VS Code one; it picks the best Markdown surface the running VS Code offers, described in [Preview/Open Controller](./preview-controller.md). An extension with no entry opens with `vscode.open`. A workspace's own value [needs trust](#untrusted-workspaces).
 - `workspaceWiki.directorySort`: How to sort files and folders: `files-first`, `folders-first`, or `alphabetical` (default: `files-first`).
 
 ### Title Formatting
@@ -32,9 +32,20 @@ The Settings Manager reads and applies user configuration for the Workspace Wiki
 ### Wiki Site
 
 - `workspaceWiki.site.theme`: Look of the [Wiki Site](./wiki-site.md): `vscode` (follows the colour theme), `paper`, `slate`, or `lagoon` (default: `vscode`). High-contrast colour themes always use `vscode`.
-- `workspaceWiki.site.customCss`: Stylesheets, as paths relative to the first workspace folder, loaded after the theme (default: none).
+- `workspaceWiki.site.customCss`: Stylesheets, as paths relative to the first workspace folder, loaded after the theme (default: none). A workspace's own value [needs trust](#untrusted-workspaces).
 - `workspaceWiki.site.logo`: Image for the site header and tab, relative to the first workspace folder (default: empty, which searches the workspace for a favicon or logo). A tab can show only `.svg`, `.png`, `.jpg`, `.gif`, or `.webp`, so an `.ico` appears in the header only.
 - `workspaceWiki.site.openOtherSources`: Allow **Open Wiki Site for a Repository or Folder…**, which reads repositories from GitHub over the network (default: `true`). When `false`, the command is hidden, open sources close, and every request is refused. It has `application` scope, so a workspace cannot set it. See [Other repositories and folders](./wiki-site.md#other-repositories-and-folders).
+
+## Untrusted Workspaces
+
+The extension runs in Restricted Mode, with `capabilities.untrustedWorkspaces` in [`package.json`](../../package.json) set to `limited`. VS Code withholds the values an untrusted workspace gives the settings listed there under `restrictedConfigurations`, so the user's own value or the default applies:
+
+- `workspaceWiki.openWith` names the command a click runs.
+- `workspaceWiki.site.customCss` loads stylesheets into a page that holds the workspace's local path and may load images over `https:`, so a stylesheet could send that path out.
+
+Both `get()` and `inspect()` leave the withheld value out, so no code here checks for trust. When the user grants trust, VS Code reports the two settings as changed, and the listener in [`extension.ts`](../../src/extension.ts) refreshes the tree and the site.
+
+The other settings apply without trust: they choose which files are listed, how they are ordered, titled, opened, and revealed, and which built-in theme and workspace image the site shows. `workspaceWiki.site.openOtherSources` cannot be set by a workspace at all.
 
 ## Example
 

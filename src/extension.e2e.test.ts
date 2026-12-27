@@ -196,6 +196,59 @@ describe('Configuration and Settings E2E', () => {
 	});
 });
 
+describe('Workspace openWith E2E', () => {
+	const command = 'workspace-wiki-test.openWith';
+	let settingsUri: vscode.Uri;
+	let originalSettings: Uint8Array;
+
+	/**
+	 * Reads the command the settings in effect name for Markdown files.
+	 *
+	 * @returns The command
+	 */
+	function markdownCommand(): string | undefined {
+		return vscode.workspace.getConfiguration('workspaceWiki').get<Record<string, string>>('openWith')?.md;
+	}
+
+	beforeEach(async () => {
+		const [folder] = vscode.workspace.workspaceFolders ?? [];
+		assert.ok(folder, 'Expected the example workspace to be open');
+		settingsUri = vscode.Uri.joinPath(folder.uri, '.vscode', 'settings.json');
+		originalSettings = await vscode.workspace.fs.readFile(settingsUri);
+	});
+
+	// Written back as bytes, since removing the setting through the API can reformat the tracked file.
+	afterEach(async () => {
+		await vscode.workspace.fs.writeFile(settingsUri, originalSettings);
+		await waitFor(markdownCommand, (current) => current !== command);
+	});
+
+	it('should run the command a trusted workspace names, with the file clicked', async () => {
+		const opened: string[] = [];
+		const registration = vscode.commands.registerCommand(command, (uri: vscode.Uri) => opened.push(uri.toString()));
+
+		try {
+			assert.strictEqual(vscode.workspace.isTrusted, true, 'The desktop suite runs in a trusted window');
+			await vscode.workspace
+				.getConfiguration('workspaceWiki')
+				.update('openWith', { md: command }, vscode.ConfigurationTarget.Workspace);
+			await waitFor(markdownCommand, (current) => current === command);
+
+			const [readme] = await vscode.workspace.findFiles('README.md', null, 1);
+			assert.ok(readme, 'Expected the example README');
+			await vscode.commands.executeCommand('workspace-wiki.openPreview', { treeNode: { uri: readme } });
+			await waitFor(
+				() => opened.length,
+				(count) => count > 0,
+			);
+
+			assert.deepStrictEqual(opened, [readme.toString()]);
+		} finally {
+			registration.dispose();
+		}
+	});
+});
+
 describe('Tree View Enhancements E2E', () => {
 	it('should register collapse all command', async () => {
 		const allCommands = await vscode.commands.getCommands();
