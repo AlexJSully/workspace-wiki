@@ -1,5 +1,5 @@
 import { findHomePage } from '@site/webview/helpers';
-import { getFileName, mapConcurrently } from '@utils';
+import { getFileName, mapConcurrently, withoutLinks } from '@utils';
 import * as vscode from 'vscode';
 import { parseViewMessage } from './messages';
 import { loadPageContent } from './pageContent';
@@ -25,7 +25,7 @@ function createNonce(): string {
  */
 export function showFailure(action: string, error: unknown): void {
 	const reason = error instanceof Error ? error.message : String(error);
-	void vscode.window.showErrorMessage(`Workspace Wiki could not ${action}: ${reason}`);
+	void vscode.window.showErrorMessage(withoutLinks(`Workspace Wiki could not ${action}: ${reason}`));
 }
 
 /** One Wiki Site tab: its webview document, and the messages between it and the host. */

@@ -49,6 +49,14 @@ describe('openFolder', () => {
 		expect(source.repository).toBe(false);
 	});
 
+	it('gives a Windows folder the address its pages have once parsed from text', async () => {
+		jest.mocked(vscode.workspace.fs.readDirectory).mockResolvedValueOnce([]);
+
+		const { source } = await openFolder(vscode.Uri.from({ scheme: 'file', path: '/C:/docs' }));
+
+		expect(source.root.path).toBe(vscode.Uri.parse(source.root.toString()).path);
+	});
+
 	it('reads a listed file, but not one replaced by a link or grown past the limit', async () => {
 		write('a.md', 'text');
 		write('big.md');

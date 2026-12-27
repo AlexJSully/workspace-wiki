@@ -34,7 +34,7 @@ To open a particular file in the site, right-click it in the sidebar, the Explor
 1. Run **Workspace Wiki: Open Wiki Site for a Repository or Folder…** from the Command Palette.
 2. Choose **GitHub repository…** and enter `owner/name` or the address of a public repository, branch, or folder. Confirm the repository named in the dialog. For a folder, choose **Folder on disk…** instead.
 3. Images are not loaded at first. Click **Load media** at the top of a page to load that page's images.
-4. A link that leaves the wiki shows its full address and asks before it opens.
+4. A link that leaves the wiki shows its address and asks before it opens.
 
 ## Tutorial 5: Styling the Wiki Site
 

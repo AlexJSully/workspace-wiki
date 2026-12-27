@@ -190,6 +190,9 @@ describe('fileUtils', () => {
 			{ path: '/repo/vendor/a.js', pattern: '{**/vendor/**,**/dist/**}', expected: true },
 			{ path: '/repo/src/a.js', pattern: '{**/vendor/**,**/dist/**}', expected: false },
 			{ path: '/repo/docs/a.md', pattern: '**/{docs,guides}/*.md', expected: true },
+			{ path: '/a/b/docs/c.md', pattern: '**/docs/*.md', expected: true },
+			{ path: '/a/mydocs/c.md', pattern: '**/docs/*.md', expected: false },
+			{ path: '/a/docs/c.md.bak', pattern: '**/docs/*.md', expected: false },
 		])('should match brace alternatives: $path against $pattern', ({ path, pattern, expected }) => {
 			expect(matchesGlobPattern(path, [pattern])).toBe(expected);
 		});

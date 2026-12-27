@@ -141,6 +141,32 @@ describe('ExternalSites.open', () => {
 		expect(saved).toEqual({});
 	});
 
+	test.each(['acme/docs/[Details](command:evil.run)', 'acme/docs/[Details]$(x)(command:evil.run)'])(
+		'puts no link of the address %s in a notification',
+		async (address) => {
+			await openRepository(address);
+
+			const { title } = vscode.window.withProgress.mock.calls[0][0];
+			const [message] = vscode.window.showErrorMessage.mock.calls[0];
+			for (const text of [title, message]) {
+				expect(text).toContain('(Details)');
+				expect(text).not.toMatch(/[[\]]/);
+			}
+		},
+	);
+
+	it('puts no link of a folder’s name in the notice about a listing cut short', async () => {
+		const name = '[Details](command:evil.run)';
+		github = createFakeGithub({ files: { [`${name}/a.md`]: 'x', [`${name}/b.md`]: 'x' }, limit: 1 });
+		jest.spyOn(globalThis, 'fetch').mockImplementation(github.fetch);
+
+		await openRepository(`acme/docs/${name}`);
+
+		expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(
+			expect.stringMatching(/^acme\/docs@main\/\(Details\)\(command:evil\.run\): /),
+		);
+	});
+
 	it('records why an opening failed, and after how long', async () => {
 		jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('', { status: 500 }));
 
@@ -248,7 +274,7 @@ describe('ExternalSites.open', () => {
 
 describe('ExternalSites recent sources', () => {
 	it('keeps the last five opened, newest first, as plain names and folder addresses', async () => {
-		saved.recentSources = ['a/1@main', 'a/2@main', 'acme/docs@main', 'file:///x', 'a/4@main'];
+		saved.recentSources = ['a/1@main', 'a/2@main', 'acme/docs@main', 'file:///x', 'a/4@main', 'a/5@main'];
 
 		await openRepository('https://github.com/acme/docs?token=secret');
 
@@ -374,15 +400,20 @@ describe('ExternalSites open sites', () => {
 	});
 
 	it('sends GitHub only GET requests to its two hosts, with no credential, however the site is used', async () => {
+		github = createFakeGithub({ files: { ...FILES, 'docs/a.png': 'png' } });
+		jest.spyOn(globalThis, 'fetch').mockImplementation(github.fetch);
 		await openRepository();
 		panelAt().receive({ type: 'ready' });
 		panelAt().receive({ type: 'navigate', uri: `${ROOT}/docs/guide.md` });
 		await settle();
-		panelAt().receive({ type: 'search', query: 'guide' });
 		panelAt().receive({ type: 'loadMedia', uri: `${ROOT}/docs/guide.md`, sources: ['a.png'] });
 		await settle();
+		panelAt().receive({ type: 'search', query: 'guide' });
+		await settle();
 
-		expect(github.requests.length).toBeGreaterThan(3);
+		expect(github.requests.map(({ address }) => address)).toContain(
+			'https://raw.githubusercontent.com/acme/docs/main/docs/a.png',
+		);
 		for (const { address, init } of github.requests) {
 			expect(address).toMatch(/^https:\/\/(api\.github\.com|raw\.githubusercontent\.com)\//);
 			expect(init).toMatchObject({ method: 'GET', credentials: 'omit', redirect: 'error' });

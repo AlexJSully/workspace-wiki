@@ -134,6 +134,14 @@ describe('openRepository', () => {
 		expect(requests.at(-1)?.address).toBe('https://raw.githubusercontent.com/acme/docs/release/1.0/docs/guide.md');
 	});
 
+	it('keeps the top of the repository for links when a folder of it is opened', async () => {
+		serve({ branches: ['main', 'release/1.0'] });
+
+		const { source } = await openRepository(parseRepository('acme/docs@release/1.0/docs'));
+
+		expect(source.linkRoot?.toString()).toBe('https://github.com/acme/docs/blob/release/1.0');
+	});
+
 	it('leaves symbolic links out', async () => {
 		serve({ links: ['secrets.md'] });
 

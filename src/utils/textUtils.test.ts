@@ -10,6 +10,7 @@ import {
 	normalizeTitle,
 	removeExtension,
 	stripFrontMatter,
+	withoutLinks,
 } from './textUtils';
 
 describe('textUtils', () => {
@@ -532,6 +533,16 @@ title: "  Whitespace Title  "
 			{ input: '.env', expected: '.env' },
 		])('turns $input into $expected', ({ input, expected }) => {
 			expect(removeExtension(input)).toBe(expected);
+		});
+	});
+
+	describe('withoutLinks', () => {
+		test.each([
+			{ text: 'Opening acme/docs@main', expected: 'Opening acme/docs@main' },
+			{ text: 'a/b/[Details](command:x)', expected: 'a/b/(Details)(command:x)' },
+			{ text: 'a/b/[Details]$(x)(command:x)', expected: 'a/b/(Details)$(x)(command:x)' },
+		])('should write "$text" as "$expected"', ({ text, expected }) => {
+			expect(withoutLinks(text)).toBe(expected);
 		});
 	});
 

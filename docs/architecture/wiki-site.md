@@ -1,6 +1,6 @@
 # Wiki Site
 
-The Wiki Site presents the documents the sidebar tree shows as a documentation site in an editor tab: a header with the workspace name, logo, and search; a navigation tree; breadcrumbs; the rendered page; and an "On this page" outline. It runs entirely inside VS Code, on desktop and in VS Code for the Web. For the workspace it makes no network requests of its own; it can also show [another repository or folder](#other-repositories-and-folders), and only a GitHub repository is read over the network.
+The Wiki Site presents the documents the sidebar tree shows as a documentation site in an editor tab: a header with the workspace name, logo, and search; a navigation tree; breadcrumbs; the rendered page; and an "On this page" outline. It runs entirely inside VS Code, on desktop and in VS Code for the Web. For the workspace, only the `https:` images its pages name are loaded over the network; it can also show [another repository or folder](#other-repositories-and-folders), and a GitHub repository is read over the network.
 
 ## Implementation
 
@@ -67,14 +67,14 @@ The last five sources are kept in the extension's global state on this machine, 
 
 ### Requests
 
-A repository is not cloned, forked, or saved to disk. File contents are held in memory until the source's last tab closes. [`readGithub`](../../src/sources/githubRequest.ts) makes these requests and no others:
+A repository is not cloned, forked, or saved to disk. The text read for a search is held in memory, at most until the source's last tab closes, which also stops the reads still to start. [`readGithub`](../../src/sources/githubRequest.ts) makes these requests and no others:
 
-| Request                                                                   | When                                                                                             |
-| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `api.github.com/repos/{owner}/{name}`                                     | Opening a repository, for its current name and default branch                                    |
-| `api.github.com/repos/{owner}/{name}/git/trees/{ref}`                     | Opening it, each **Refresh**, and some setting changes, for the file list                        |
-| `api.github.com/repos/{owner}/{name}/git/matching-refs/{heads or tags}/…` | Opening an address that names a branch or tag and a folder, since a `/` can be part of either    |
-| `raw.githubusercontent.com/{owner}/{name}/{ref}/{path}`                   | Showing a page, loading a page's images after a click, and the first search, for up to 300 pages |
+| Request                                                                   | When                                                                                                            |
+| ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `api.github.com/repos/{owner}/{name}`                                     | Opening a repository, for its current name and default branch                                                   |
+| `api.github.com/repos/{owner}/{name}/git/trees/{ref}`                     | Opening it, each **Refresh**, and some setting changes, for the file list                                       |
+| `api.github.com/repos/{owner}/{name}/git/matching-refs/{heads or tags}/…` | Opening an address that names a branch or tag and a folder, since a `/` can be part of either                   |
+| `raw.githubusercontent.com/{owner}/{name}/{ref}/{path}`                   | Showing a page, loading a page's images after a click, and the first search of a file list, for up to 300 pages |
 
 - Every request is a `GET` without a body, credential, cookie, or referrer. GitHub receives the user's IP address and what the address above names. Private repositories cannot be opened; a clone of one opens as a folder.
 - The caller passes the kind of read and its parts, never an address. The parts are checked, and the finished address is checked against the two hosts before it is sent.
@@ -97,12 +97,12 @@ Their content is not the user's own, so it is held to stricter rules than the wo
 | Images on other sites                                       | `https:` ones load         | Never load                                                                        |
 | Video and audio                                             | Blocked by the page policy | A placeholder that cannot be loaded                                               |
 | Links to a page of the same wiki                            | Open in the site           | Open in the site                                                                  |
-| Every other link, and the buttons that open the source file | Open                       | Ask first: "This link may be dangerous", with the site and the full address       |
+| Every other link, and the buttons that open the source file | Open                       | Ask first: "This link may be dangerous", with the site and the address that opens |
 
-- **Load media** covers one page, for as long as the tab is open. The webview asks for at most 100 images, and the host reads each one, checks that it is an image inside the source, and sends its bytes, which the webview shows as a `blob:` image.
+- **Load media** covers one page, for as long as the tab is open. The webview asks for at most 100 images, and the host reads each one, checks that it is inside the source and has an image's file extension, and sends its bytes, which the webview shows as a `blob:` image.
 - `img-src` in the page's Content Security Policy is `blob:` alone, so an image, embedded `data:` image, or stylesheet background a document writes cannot load. `localResourceRoots` holds only `dist/webview`, not the folder shown.
-- On top of what is removed from every page, the sanitizer removes `source`, `track`, `map`, `area`, and SVG image elements, and the `style`, `srcset`, `poster`, and `background` attributes. It keeps the text alignment of table cells.
-- A link's `href` is replaced with `#` and shown as its title. The host resolves it and asks in [`linkWarning.ts`](../../src/site/linkWarning.ts), for clicks and right-click commands alike. The dialog shows the parsed address, so a look-alike domain appears in its encoded form.
+- On top of what is removed from every page, the sanitizer removes `source`, `track`, `map`, `area`, `dialog`, and SVG image elements, and the `style`, `srcset`, `poster`, `background`, `popover`, and `xlink:href` attributes. It keeps the text alignment of table cells.
+- A link's `href` is replaced with `#` and shown as its title. The host resolves it and asks in [`linkWarning.ts`](../../src/site/linkWarning.ts), for clicks and right-click commands alike. The dialog shows the parsed address, without a user name or password, so a look-alike domain appears in its encoded form. The address shown is the one opened: VS Code decodes a `Uri` as it opens it, so [`openExternal`](../../src/site/sitePanel.ts) passes a web address on as text.
 - A repository's files open on `github.com`, so its pages have **View on GitHub** in place of **Open preview** and **Edit source**.
 
 ## Loading
@@ -172,7 +172,7 @@ A link written in a page carries its raw `href` and the page it is on, and the c
 
 ## Links
 
-[`resolveDocLink`](../../src/site/links.ts) resolves a relative path against the page's folder and a leading `/` against its workspace folder. A link to a folder lands on its README, else its index file. Only `uri.path` is rewritten, so links keep working on `vscode-vfs://` and other virtual file systems.
+[`resolveDocLink`](../../src/site/links.ts) resolves a relative path against the page's folder and a leading `/` against its workspace folder, or the top of the repository when only a folder of it is shown. A link to a folder lands on its README, else its index file. Only `uri.path` is rewritten, so links keep working on `vscode-vfs://` and other virtual file systems.
 
 Relative image paths resolve in the webview against `resourceBase`, the webview URI of the page's folder, and `/`-rooted paths against `rootBase`, its workspace folder. Every candidate of an `img` or `source` `srcset` is resolved the same way, since the browser picks among them on its own.
 

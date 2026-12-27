@@ -21,6 +21,8 @@ export class SearchIndex {
 	private docs: Promise<Map<string, SearchDoc>> = Promise.resolve(new Map());
 	/** Whether the index is built, so a search answers at once. */
 	ready = false;
+	/** Counts the calls of {@link clear}, so reads under way before one stop. */
+	private clears = 0;
 
 	/** @param readFile Reads a file's bytes; `workspace.fs.readFile` in the extension */
 	constructor(private readonly readFile: (uri: vscode.Uri) => Thenable<Uint8Array>) {}
@@ -38,6 +40,13 @@ export class SearchIndex {
 		await docs;
 		// A later call may have replaced these documents while they were read.
 		this.ready ||= this.docs === docs;
+	}
+
+	/** Drops every document, and starts no more of the reads under way. */
+	clear(): void {
+		this.clears++;
+		this.ready = false;
+		this.docs = Promise.resolve(new Map());
 	}
 
 	/**
@@ -74,8 +83,12 @@ export class SearchIndex {
 	}
 
 	private async readAll(files: TreeNode[], limit: number): Promise<Map<string, SearchDoc>> {
-		const read = await mapConcurrently(files.slice(0, limit), (node) => this.readDoc(node));
-		const docs = [...read, ...files.slice(limit).map((node) => ({ ...blankDoc(node), unread: true }))];
+		const { clears } = this;
+		const unread = (node: TreeNode): SearchDoc => ({ ...blankDoc(node), unread: true });
+		const read = await mapConcurrently(files.slice(0, limit), async (node) =>
+			this.clears === clears ? this.readDoc(node) : unread(node),
+		);
+		const docs = [...read, ...files.slice(limit).map(unread)];
 		return new Map(docs.map((doc) => [doc.uri, doc]));
 	}
 

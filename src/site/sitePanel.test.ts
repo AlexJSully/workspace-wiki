@@ -920,6 +920,43 @@ describe('WikiSiteManager over an external source', () => {
 		expect(read).toHaveBeenCalledTimes(reads);
 	});
 
+	it('downloads no more pages for a search once the last tab closes', async () => {
+		const pages = Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`pages/p${i}.md`, 'text']));
+		const { manager, read } = createExternalManager(true, pages);
+		let answer = () => {};
+		const answered = new Promise<void>((resolve) => (answer = resolve));
+		read.mockImplementation(async () => {
+			await answered;
+			return new Uint8Array();
+		});
+		manager.open();
+		const searching = manager.search('text');
+		await settle();
+		const started = read.mock.calls.length;
+
+		panelAt().dispose();
+		answer();
+		await searching;
+
+		expect(started).toBeGreaterThan(0);
+		expect(started).toBeLessThan(200);
+		expect(read).toHaveBeenCalledTimes(started);
+	});
+
+	it('resolves a leading / against the repository when only a folder of it is shown', async () => {
+		const { manager, workspace, read } = createExternalManager(true);
+		workspace.external.linkRoot = createMockUri('https://github.com/acme/docs/blob/main').with({
+			path: '/acme/docs/blob',
+		});
+
+		expect(await manager.resolveContextUri({ href: '/main/README.md', fromUri: REPOSITORY_GUIDE })).toMatchObject({
+			path: '/acme/docs/blob/main/README.md',
+		});
+		await manager.readImage('/main/docs/logo.png', REPOSITORY_GUIDE);
+		expect(read).toHaveBeenLastCalledWith('docs/logo.png');
+		await expect(manager.readImage('/other/logo.png', REPOSITORY_GUIDE)).rejects.toThrow('not part of this wiki');
+	});
+
 	it('stops reading a large repository for search at 300 pages, and says how many it left', async () => {
 		const pages = Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`pages/p${i}.md`, 'text']));
 		const { manager, read } = createExternalManager(true, pages);
@@ -999,12 +1036,13 @@ describe('WikiSiteManager over an external source', () => {
 			},
 		];
 
-		/** Everything VS Code was asked to open. */
-		const opened = () =>
-			[...vscode.env.openExternal.mock.calls, ...vscode.commands.executeCommand.mock.calls]
-				.flat()
-				.filter((argument: any) => typeof argument?.scheme === 'string')
-				.map(String);
+		/** The address of everything VS Code was asked to open, decoded the way VS Code decodes a `Uri`. */
+		const opened = (): string[] => [
+			...vscode.env.openExternal.mock.calls.map(([uri]: any) => encodeURI(uri.toString(true))),
+			...vscode.commands.executeCommand.mock.calls
+				.filter(([command]: any) => command !== 'setContext')
+				.map(([, target]: any) => String(target.url ?? target)),
+		];
 
 		test.each(EXITS)('warns about $exit, showing its address, and opens it once agreed', async (row) => {
 			const site = await openOn(row.repository, row.repository ? REPOSITORY_GUIDE : FOLDER_GUIDE);
@@ -1014,7 +1052,7 @@ describe('WikiSiteManager over an external source', () => {
 
 			expect(vscode.window.showWarningMessage).toHaveBeenCalledTimes(1);
 			expect(vscode.window.showWarningMessage.mock.calls[0][1].detail.split('\n').at(-1)).toBe(row.address);
-			expect(opened()).toEqual([createMockUri(row.address).toString()]);
+			expect(opened()).toEqual([row.address]);
 		});
 
 		test.each(EXITS)('opens nothing for $exit when the reader cancels', async (row) => {
@@ -1039,12 +1077,59 @@ describe('WikiSiteManager over an external source', () => {
 				shown: 'https://evil.example/%E2%80%AEgnp.exe',
 			},
 			{ disguise: 'a backslash', url: 'https://evil.example\\@github.com/', shown: 'Site: evil.example\n' },
+			{
+				disguise: 'an encoded slash in a name',
+				url: 'https://evil.example%2F@github.com/',
+				shown: 'github.com\n',
+			},
+			{
+				disguise: 'a hidden recipient',
+				url: 'mailto:a@b.example?subject=hi%26bcc=z@evil.example',
+				shown: '&bcc=',
+			},
 		])('shows through $disguise', async ({ url, shown }) => {
 			const { manager } = createExternalManager(true);
 
 			await manager.openExternal(url, false);
 
 			expect(vscode.window.showWarningMessage.mock.calls[0][1].detail).toContain(shown);
+		});
+
+		describe.each([
+			{ way: 'the default browser', integrated: false, commands: [] },
+			{ way: 'the integrated browser', integrated: true, commands: ['workbench.action.browser.open'] },
+			{ way: 'the Simple Browser', integrated: true, commands: ['simpleBrowser.api.open'] },
+			{ way: 'the default browser when there is no other', integrated: true, commands: [] },
+		])('in $way', ({ integrated, commands }) => {
+			test.each([
+				'https://evil.example%2F@github.com/a',
+				'https://github.com%2F@evil.example/a',
+				'https://user:pass@evil.example/a',
+				'https://github.com/good/repo%2F..%2F..%2Fevil%2Frepo',
+				'https://example.com/?next=a%26b%23c',
+				`${REPOSITORY_ROOT}/C%23/guide.md`,
+				'mailto:a@b.example?subject=hi%26bcc=z@evil.example',
+			])('opens exactly the address shown for %s', async (url) => {
+				vscode.commands.getCommands.mockResolvedValueOnce(commands);
+				vscode.window.showWarningMessage.mockResolvedValueOnce('Open link');
+				const { manager } = createExternalManager(true);
+
+				await manager.openExternal(url, integrated);
+
+				const { detail } = vscode.window.showWarningMessage.mock.calls[0][1];
+				expect(opened()).toEqual([detail.split('\n').at(-1)]);
+				expect(detail).toContain(new URL(opened()[0]).host);
+				expect(detail).not.toContain('pass');
+			});
+		});
+
+		it('opens the original of a page whose path holds a #', async () => {
+			const uri = createMockUri(REPOSITORY_ROOT).with({ path: '/acme/docs/blob/main/C#/guide.md' });
+			vscode.window.showWarningMessage.mockResolvedValueOnce('Open link');
+
+			await createExternalManager(true).manager.openOriginal(uri, 'preview');
+
+			expect(opened()).toEqual([`${REPOSITORY_ROOT}/C%23/guide.md`]);
 		});
 
 		test.each(['vscode://evil.extension/run', 'command:workbench.action.quit', 'file:///etc/hosts', 'not a url'])(

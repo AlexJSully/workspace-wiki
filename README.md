@@ -8,7 +8,7 @@
 [![GitHub](https://img.shields.io/github/license/AlexJSully/workspace-wiki)](https://github.com/AlexJSully/workspace-wiki)
 [![Build Status](https://github.com/AlexJSully/workspace-wiki/actions/workflows/code-qa-js.yaml/badge.svg)](https://github.com/AlexJSully/workspace-wiki/actions)
 
-Workspace Wiki is a VS Code extension that scans your workspace for documentation files (Markdown, MDX, and plain text by default) and presents them in a sidebar tree view for fast preview and editing. It emphasizes readability, predictable ordering (README/index handling, alphabetical directories), and fast access via preview or edit. It reads the files of your workspace; the one feature that uses the network, reading a public GitHub repository, runs only when you ask for it.
+Workspace Wiki is a VS Code extension that scans your workspace for documentation files (Markdown, MDX, and plain text by default) and presents them in a sidebar tree view for fast preview and editing. It emphasizes readability, predictable ordering (README/index handling, alphabetical directories), and fast access via preview or edit. It reads the files of your workspace, and it reads a public GitHub repository over the network only when you ask it to.
 
 ![Example gif and user flow of the Workspace Wiki extension](https://github.com/AlexJSully/workspace-wiki/blob/main/media/example.gif?raw=true)
 
@@ -232,7 +232,7 @@ VS Code can only draw `.svg`, `.png`, `.jpg`, `.gif`, or `.webp` images on a tab
 
 #### `workspaceWiki.site.openOtherSources`
 
-Allow **Open Wiki Site for a Repository or Folder…** (default: `true`). This is the only feature that uses the network. When `false`, the command is hidden, any repository or folder it opened closes, and every request is refused. It is a user setting, so a workspace cannot change it.
+Allow **Open Wiki Site for a Repository or Folder…** (default: `true`). The repository option reads from GitHub over the network. When `false`, the command is hidden, any repository or folder it opened closes, and every request is refused. It is a user setting, so a workspace cannot change it.
 
 ## Using the Wiki Site
 
@@ -255,9 +255,9 @@ Run **Workspace Wiki: Open Wiki Site for a Repository or Folder…** and choose 
 These pages are not yours, so the site is careful with them:
 
 - **Images do not load** until you click **Load media**, once per page. Images from other sites never load.
-- **Links that leave the wiki ask first**, showing the full address.
-- **Nothing is cloned or saved to disk.** Pages are held in memory until you close the source's tabs. The last five sources you opened are remembered on your computer, and the same command can clear them.
+- **Links that leave the wiki ask first**, showing the address that opens. An address longer than 500 characters is cut short, and the question says how many characters are missing.
+- **Nothing is cloned or saved to disk.** The text read for a search is held in memory, at most until you close the source's tabs. The last five sources you opened are remembered on your computer, and the same command can clear them.
 
-For a repository, the extension sends read-only requests to `api.github.com` and `raw.githubusercontent.com`: for the file list, for each page and image you load, and for up to 300 pages the first time you search. GitHub receives your IP address and the names of the repository and files. No account, token, or cookie is sent.
+For a repository, the extension sends read-only requests to `api.github.com` and `raw.githubusercontent.com`: for the file list, for each page and image you load, and for up to 300 pages the first time you search after opening or refreshing. GitHub receives your IP address and the names of the repository and files. No account, token, or cookie is sent.
 
 **Enjoy using Workspace Wiki!**

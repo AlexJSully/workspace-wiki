@@ -13,8 +13,8 @@ export function folderFilter(): (path: string) => boolean {
 	return (path) => {
 		const segments = path.split('/');
 		return (
-			// The trailing slash lets `**/name/**` match the folder itself.
-			(showIgnoredFiles || !matchesGlobPattern(`/${path}/`, excludeGlobs)) &&
+			// `**/name` matches the folder itself, and `**/name/**` only with the trailing slash.
+			(showIgnoredFiles || ![`/${path}`, `/${path}/`].some((form) => matchesGlobPattern(form, excludeGlobs))) &&
 			(showHiddenFiles || !segments.some((segment) => segment.startsWith('.'))) &&
 			// A file in the folder is one level deeper than the folder.
 			(maxSearchDepth === 0 || segments.length < maxSearchDepth)

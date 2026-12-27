@@ -6,6 +6,8 @@ export interface ExternalSourceInfo {
 	name: string;
 	/** Whether it is a GitHub repository, whose files are read over the network, rather than a folder. */
 	repository: boolean;
+	/** What a link starting with `/` is relative to, when only a folder of a repository is shown. */
+	linkRoot?: vscode.Uri;
 }
 
 /**

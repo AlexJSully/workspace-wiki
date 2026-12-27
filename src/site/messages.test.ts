@@ -72,14 +72,20 @@ describe('parseSiteContext', () => {
 		},
 		{
 			description: 'fields of the wrong type',
-			raw: { webviewSection: 'other', uri: 7, href: ['x'], site: 7 },
+			raw: { webviewSection: 'other', uri: 7, href: ['x'] },
 			expected: {},
 		},
 	])('keeps the string fields of $description', ({ raw, expected }) => {
 		expect(parseSiteContext(raw)).toEqual(expected);
 	});
 
-	test.each([{ raw: undefined }, { raw: null }, { raw: 'doc' }])('rejects $raw', ({ raw }) => {
+	test.each([
+		{ raw: undefined },
+		{ raw: null },
+		{ raw: 'doc' },
+		{ raw: { webviewSection: 'external', href: 'https://example.com/', site: 0 } },
+		{ raw: { webviewSection: 'external', href: 'https://example.com/', site: null } },
+	])('rejects $raw', ({ raw }) => {
 		expect(parseSiteContext(raw)).toBeUndefined();
 	});
 });

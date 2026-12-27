@@ -1,5 +1,5 @@
 /**
- * The extension's only network access: four read-only GitHub requests.
+ * The only network requests the extension host makes: four read-only GitHub requests.
  */
 import { canOpenOtherSources } from '@utils';
 import { MAX_FILE_BYTES } from './listedWorkspace';
@@ -133,7 +133,7 @@ function failureOf({ status, headers }: Response): GithubError {
  */
 async function readBody(response: Response, maxBytes: number): Promise<Uint8Array> {
 	const reader = response.body?.getReader();
-	const chunks: Uint8Array[] = [];
+	const chunks: Uint8Array<ArrayBuffer>[] = [];
 	let size = 0;
 	for (let part = await reader?.read(); part && !part.done; part = await reader?.read()) {
 		size += part.value.length;
@@ -143,14 +143,7 @@ async function readBody(response: Response, maxBytes: number): Promise<Uint8Arra
 		}
 		chunks.push(part.value);
 	}
-
-	const bytes = new Uint8Array(size);
-	let offset = 0;
-	for (const chunk of chunks) {
-		bytes.set(chunk, offset);
-		offset += chunk.length;
-	}
-	return bytes;
+	return new Uint8Array(await new Blob(chunks).arrayBuffer());
 }
 
 /**
@@ -173,8 +166,7 @@ function failWhenStopped(limit: AbortSignal, cancel?: AbortSignal): Promise<neve
 /**
  * Reads from GitHub.
  *
- * Sends no credential, cookie, or referrer, refuses redirects, which could lead to another host, and
- * keeps nothing on disk. Refuses to run while the `workspaceWiki.site.openOtherSources` setting is off.
+ * Refuses to run while the `workspaceWiki.site.openOtherSources` setting is off.
  *
  * @param read What to read
  * @param cancel Aborted when the user cancels, which ends the request

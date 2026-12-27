@@ -87,18 +87,20 @@ async function listFolder(root: vscode.Uri, { signal, report }: OpenProgress = {
 /**
  * Opens a folder as a source for the site.
  *
- * @param root The folder
+ * @param folder The folder
  * @param progress How the opening is followed
  * @returns The source, and its files
  * @throws When the folder is not on disk or cannot be read
  */
 export async function openFolder(
-	root: vscode.Uri,
+	folder: vscode.Uri,
 	progress?: OpenProgress,
 ): Promise<{ source: ExternalSource; listing: Listing }> {
-	if (!isDiskFolder(root)) {
+	if (!isDiskFolder(folder)) {
 		throw new Error(NOT_ON_DISK);
 	}
+	// A page's address is parsed from text, which writes a Windows drive letter in lower case.
+	const root = vscode.Uri.parse(folder.toString());
 	const source: ExternalSource = {
 		name: getFileName(root.path.replace(/\/$/, '')) || root.path,
 		repository: false,
@@ -116,7 +118,7 @@ export async function openFolder(
 			if (type !== vscode.FileType.File) {
 				throw new Error('It is no longer a regular file.');
 			}
-			if (above.some((folder) => folder.type !== vscode.FileType.Directory)) {
+			if (above.some((place) => place.type !== vscode.FileType.Directory)) {
 				throw new Error('A folder above it is no longer a regular folder.');
 			}
 			if (size > MAX_FILE_BYTES) {

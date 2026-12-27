@@ -147,6 +147,18 @@ describe('registerSiteCommands', () => {
 		expect(vscode.env.clipboard.writeText.mock.calls).toEqual([['docs/guide.md']]);
 	});
 
+	test.each([{ site: 0 }, { site: null }, { site: '' }])(
+		'opens nothing without a warning when a page sets the site to $site',
+		async ({ site }) => {
+			const { handler } = registerOver();
+
+			await handler('openLinkExternal')({ webviewSection: 'external', href: 'https://evil.example/', site });
+
+			expect(vscode.commands.executeCommand).not.toHaveBeenCalled();
+			expect(vscode.env.openExternal).not.toHaveBeenCalled();
+		},
+	);
+
 	it('warns before a link of an external site opens from the menu, and copies one without a warning', async () => {
 		const external = createExternalManager(true).manager;
 		registerSiteCommands(createSiteManager().manager, () => external);

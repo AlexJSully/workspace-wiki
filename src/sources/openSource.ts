@@ -1,7 +1,7 @@
 import { WikiSiteManager } from '@site/sitePanel';
 import { showFailure } from '@site/siteTab';
 import { WikiTreeSource } from '@tree/wikiTreeSource';
-import { canOpenOtherSources, getFileName } from '@utils';
+import { canOpenOtherSources, getFileName, withoutLinks } from '@utils';
 import * as vscode from 'vscode';
 import { NOT_ON_DISK, isDiskFolder, openFolder } from './folderSource';
 import { TURNED_OFF } from './githubRequest';
@@ -252,7 +252,11 @@ export class ExternalSites implements vscode.Disposable {
 		const started = performance.now();
 		try {
 			const { source, listing } = await vscode.window.withProgress(
-				{ location: vscode.ProgressLocation.Notification, title: `Opening ${label}`, cancellable: true },
+				{
+					location: vscode.ProgressLocation.Notification,
+					title: withoutLinks(`Opening ${label}`),
+					cancellable: true,
+				},
 				(notification, token) => {
 					token.onCancellationRequested(() => cancel.abort());
 					const progress: OpenProgress = {
@@ -270,7 +274,7 @@ export class ExternalSites implements vscode.Disposable {
 			this.log?.(`Listed ${listing.files.size} files in ${Math.round(performance.now() - started)} ms.`);
 			this.show(createListedWorkspace(source, listing));
 			if (listing.notice) {
-				void vscode.window.showInformationMessage(`${source.name}: ${listing.notice}`);
+				void vscode.window.showInformationMessage(withoutLinks(`${source.name}: ${listing.notice}`));
 			}
 			await this.remember(source.repository ? source.name : source.root.toString());
 		} catch (error) {

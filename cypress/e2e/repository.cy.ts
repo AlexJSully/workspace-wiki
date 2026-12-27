@@ -136,6 +136,24 @@ describe('The links of a repository', () => {
 		]);
 	});
 
+	it('cannot be written so that no address is shown, or so that the page covers the site', () => {
+		openRepository(ARCHITECTURE);
+
+		cy.contains('#old-svg text', 'Old').should('exist');
+		cy.get('.page-body').then(($body) => {
+			expect($body.html()).not.to.contain('https://example.com/old');
+		});
+		cy.get('#popover-box').should('not.have.attr', 'popover');
+		cy.get('#dialog-text').scrollIntoView().should('be.visible');
+		cy.get('.page-body dialog').should('not.exist');
+	});
+
+	it('cannot be passed off as the workspace’s by a diagram', () => {
+		openRepository(ARCHITECTURE);
+
+		cy.get('.page-body svg .spoof').should('have.text', 'Spoof').and('not.have.attr', 'data-vscode-context');
+	});
+
 	it('inside a drawing go through the host too', () => {
 		openRepository(ARCHITECTURE);
 

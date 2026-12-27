@@ -39,6 +39,19 @@ const BROWSABLE_SCHEMES = new Set(['http', 'https']);
 /** Documents of a repository whose text a search covers at most, since each is downloaded for it. */
 const MAX_REPOSITORY_SEARCH = 300;
 
+/**
+ * Parses an address and drops the user name and password, which can pass for the site's name.
+ *
+ * @param url A valid address
+ * @returns The address as it is opened
+ */
+function withoutLogin(url: string): string {
+	const parsed = new URL(url);
+	parsed.username = '';
+	parsed.password = '';
+	return parsed.href;
+}
+
 /** Options for {@link WikiSiteManager.open}. */
 export interface OpenSiteOptions {
 	/** Open another tab rather than revealing the existing one. */
@@ -273,7 +286,7 @@ export class WikiSiteManager implements vscode.Disposable {
 	 */
 	async readImage(src: string, fromUri: string): Promise<{ data: Uint8Array<ArrayBuffer>; mimeType: string }> {
 		const from = await this.findDoc(fromUri);
-		const target = from && resolveDocLink(src, from.uri, this.source.files, this.folders);
+		const target = from && resolveDocLink(src, from.uri, this.source.files, this.linkRoots);
 		const uri = target?.kind === 'doc' ? target.node.uri : target?.kind === 'file' ? target.uri : undefined;
 		if (!uri || !this.workspaceFolderOf(uri)) {
 			throw new Error('It is not part of this wiki, so it is never loaded.');
@@ -374,7 +387,8 @@ export class WikiSiteManager implements vscode.Disposable {
 	 * links, which is normally the default browser. With `integrated` it opens in a new tab of VS Code's
 	 * integrated browser, else the Simple Browser where that is all there is, else the default browser.
 	 * Only web pages can open inside VS Code, so `mailto:` and the like always go to `env.openExternal`.
-	 * From an external wiki the reader is asked first, and what opens is the address they were shown.
+	 * From an external wiki the reader is asked first, and what opens is the address they were shown,
+	 * without any user name or password it held.
 	 *
 	 * @param url The link
 	 * @param integrated Whether to open inside VS Code
@@ -384,25 +398,31 @@ export class WikiSiteManager implements vscode.Disposable {
 		if (external && !URL.canParse(url)) {
 			return;
 		}
-		const address = external ? new URL(url).href : url;
+		const address = external ? withoutLogin(url) : url;
 		let uri: vscode.Uri;
 		try {
 			uri = vscode.Uri.parse(address, true);
 		} catch {
 			return;
 		}
-		if (!OPENABLE_SCHEMES.has(uri.scheme) || (external && !(await confirmLink(address)))) {
+		const browsable = BROWSABLE_SCHEMES.has(uri.scheme);
+		// VS Code decodes a `Uri` as it opens it, which can change where it leads, so a confirmed web address
+		// is passed on as text. Other schemes open only as a `Uri`, so the decoded form is the one shown.
+		const shown = browsable ? address : encodeURI(uri.toString(true));
+		if (!OPENABLE_SCHEMES.has(uri.scheme) || (external && !(await confirmLink(shown)))) {
 			return;
 		}
 
-		if (integrated && BROWSABLE_SCHEMES.has(uri.scheme)) {
+		if (integrated && browsable) {
 			const commands = await vscode.commands.getCommands(true);
 			if (commands.includes(INTEGRATED_BROWSER_COMMAND)) {
-				await vscode.commands.executeCommand(INTEGRATED_BROWSER_COMMAND, { url: uri.toString(true) });
+				await vscode.commands.executeCommand(INTEGRATED_BROWSER_COMMAND, {
+					url: external ? address : uri.toString(true),
+				});
 				return;
 			}
 			if (commands.includes(SIMPLE_BROWSER_COMMAND)) {
-				await vscode.commands.executeCommand(SIMPLE_BROWSER_COMMAND, uri, {
+				await vscode.commands.executeCommand(SIMPLE_BROWSER_COMMAND, external ? address : uri, {
 					viewColumn: vscode.ViewColumn.Active,
 					preserveFocus: false,
 				});
@@ -410,6 +430,10 @@ export class WikiSiteManager implements vscode.Disposable {
 			}
 		}
 
+		if (external && browsable) {
+			await vscode.commands.executeCommand('vscode.open', address);
+			return;
+		}
 		await vscode.env.openExternal(uri);
 	}
 
@@ -477,6 +501,12 @@ export class WikiSiteManager implements vscode.Disposable {
 		return this.workspace.workspaceFolders ?? [];
 	}
 
+	/** The folders a link starting with `/` is relative to. */
+	private get linkRoots(): readonly { uri: vscode.Uri }[] {
+		const linkRoot = this.workspace.external?.linkRoot;
+		return linkRoot ? [{ uri: linkRoot }] : this.folders;
+	}
+
 	/**
 	 * Resolves a link written in a wiki page, keeping only targets the host may open: wiki pages,
 	 * external links, and files inside a workspace folder.
@@ -491,11 +521,11 @@ export class WikiSiteManager implements vscode.Disposable {
 		if (!from) {
 			return undefined;
 		}
-		let target = resolveDocLink(href, from.uri, this.source.files, this.folders);
+		let target = resolveDocLink(href, from.uri, this.source.files, this.linkRoots);
 		if (target.kind === 'file' && !this.source.complete) {
 			// It may be a page the tree has not reached yet.
 			await this.getTree();
-			target = resolveDocLink(href, from.uri, this.source.files, this.folders);
+			target = resolveDocLink(href, from.uri, this.source.files, this.linkRoots);
 		}
 		if (this.workspace.external?.repository) {
 			// Its other files are pages of github.com, opened like any external link.
@@ -509,7 +539,7 @@ export class WikiSiteManager implements vscode.Disposable {
 		this.tabs.delete(tab);
 		tab.currentUri = undefined;
 		if (this.tabs.size === 0) {
-			void this.searchIndex.setFiles([]);
+			this.searchIndex.clear();
 			this.onEmpty?.();
 		}
 	}

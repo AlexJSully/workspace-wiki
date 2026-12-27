@@ -23,6 +23,8 @@ describe('createListedWorkspace', () => {
 		{ include: '**/*.md', exclude: undefined, expected: PATHS.slice(0, 4) },
 		{ include: '**/README', exclude: undefined, expected: [] },
 		{ include: '**/*.md', exclude: '{**/deep/**,**/my*}', expected: ['README.md', 'docs/a.md'] },
+		{ include: '**/*.md', exclude: '**/deep', expected: ['README.md', 'docs/a.md', 'docs/my file%20.md'] },
+		{ include: '**/*.md', exclude: 'docs', expected: ['README.md'] },
 		{ include: 'docs/*.md', exclude: undefined, expected: ['docs/a.md', 'docs/my file%20.md'] },
 		{ include: 'deep/*.md', exclude: undefined, expected: [] },
 	])('finds $include except $exclude', async ({ include, exclude, expected }) => {
@@ -117,13 +119,16 @@ describe('createListedWorkspace', () => {
 		},
 	);
 
-	it('tries again after a listing that failed', async () => {
+	it('keeps the files listed before when listing again fails, until told to list again', async () => {
 		const { source, workspace } = createWorkspace();
 		jest.mocked(source.list).mockRejectedValueOnce(new Error('offline'));
 		workspace.relist();
 
 		await expect(workspace.findFiles('**/*.md')).rejects.toThrow('offline');
+		await expect(workspace.findFiles('**/*.md')).resolves.toHaveLength(4);
+		await expect(workspace.fs.readFile(at('docs/a.md'))).resolves.toBeDefined();
 
+		workspace.relist();
 		await expect(workspace.findFiles('**/*.md')).resolves.toHaveLength(1);
 	});
 });

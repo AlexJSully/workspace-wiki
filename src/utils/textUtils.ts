@@ -118,6 +118,17 @@ export async function extractFrontMatterTitle(uri: vscode.Uri): Promise<string |
 }
 
 /**
+ * Writes square brackets as round ones, since VS Code turns `[text](command:…)` in a notification into a
+ * link that runs the command.
+ *
+ * @param text Notification text that may hold a name someone else chose
+ * @returns The text, which no longer holds a link
+ */
+export function withoutLinks(text: string): string {
+	return text.replaceAll('[', '(').replaceAll(']', ')');
+}
+
+/**
  * Removes a trailing extension from a file name.
  *
  * Any extension is removed rather than a known list of them, so a file reaching the tree through

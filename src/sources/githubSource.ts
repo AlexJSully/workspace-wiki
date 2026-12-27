@@ -181,22 +181,17 @@ async function listFiles(
 	if (!isThere && !tree.truncated) {
 		throw new Error(`${formatRepository(repository)} has no folder “${folder}” at ${ref}.`);
 	}
-	const { skipped = [] } = tree;
-	const outdated = () => skipped.some(folderFilter());
-	if (tree.truncated) {
-		return {
-			files,
-			outdated,
-			notice: 'This repository is too large to list in full, so some folders are missing. Open one of its folders to see all of that folder.',
-		};
+	if (!whole.truncated) {
+		return { files };
 	}
-	return whole.truncated
-		? {
-				files,
-				outdated,
-				notice: 'This repository is too large for one listing, so it was listed folder by folder.',
-			}
-		: { files };
+	const { skipped = [] } = tree;
+	return {
+		files,
+		outdated: () => skipped.some(folderFilter()),
+		notice: tree.truncated
+			? 'This repository is too large to list in full, so some folders are missing. Open one of its folders to see all of that folder.'
+			: 'This repository is too large for one listing, so it was listed folder by folder.',
+	};
 }
 
 /**
@@ -328,16 +323,17 @@ export async function openRepository(
 	const { repository, defaultBranch } = details.value;
 	const { path, tree } = named.value;
 	const ref = spec.ref ? named.value.ref : defaultBranch;
-	const folder = path ? `/${path}` : '';
+	const linkRoot = vscode.Uri.from({
+		scheme: 'https',
+		authority: 'github.com',
+		path: `/${repository.owner}/${repository.name}/blob/${ref}`,
+	});
 
 	const source: ExternalSource = {
 		name: formatRepository({ ...repository, ref, path }),
 		repository: true,
-		root: vscode.Uri.from({
-			scheme: 'https',
-			authority: 'github.com',
-			path: `/${repository.owner}/${repository.name}/blob/${ref}${folder}`,
-		}),
+		root: path ? vscode.Uri.joinPath(linkRoot, path) : linkRoot,
+		linkRoot,
 		list: async () => listFiles(repository, ref, path, await readTree(repository, ref, true)),
 		read: (file) => readGithub({ kind: 'file', ...repository, ref, path: path ? `${path}/${file}` : file }),
 	};

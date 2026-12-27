@@ -11,9 +11,12 @@ import { mediaPlaceholder } from './pageMedia';
 const FORBIDDEN_TAGS = ['style', 'form', 'iframe', 'frame', 'frameset', 'object', 'embed', 'base', 'meta', 'link'];
 
 /** Tags also removed from an external source's documents, which could load something or cover a link. */
-const EXTERNAL_FORBIDDEN_TAGS = ['source', 'track', 'map', 'area', 'image', 'feimage'];
-/** Attributes removed from them, which could load something, or place content over the site's own. */
-const EXTERNAL_FORBIDDEN_ATTRIBUTES = ['style', 'srcset', 'poster', 'background'];
+const EXTERNAL_FORBIDDEN_TAGS = ['source', 'track', 'map', 'area', 'image', 'feimage', 'dialog'];
+/**
+ * Attributes removed from them, which could load something, place content over the site's own, or hide
+ * where a link leads.
+ */
+const EXTERNAL_FORBIDDEN_ATTRIBUTES = ['style', 'srcset', 'poster', 'background', 'popover', 'xlink:href'];
 
 /**
  * The sanitizer for documents of an external source. It takes every `src` off its element before the

@@ -101,11 +101,17 @@ export function parseViewMessage(raw: unknown): ViewToHost | undefined {
  * of the element clicked and its ancestors.
  *
  * @param raw The command's argument
- * @returns The string fields the site sets, or undefined when the argument is not an object
+ * @returns The string fields the site sets, or undefined when the argument is not an object or its
+ * `site` is not a string
  */
 export function parseSiteContext(raw: unknown): SiteContextData | undefined {
 	const text = stringFields(raw);
 	if (!text) {
+		return undefined;
+	}
+	const site = text('site');
+	// Without this, a page could name no site and have its links open as the workspace's own.
+	if (site === undefined && (raw as Record<string, unknown>).site !== undefined) {
 		return undefined;
 	}
 	const section = text('webviewSection');
@@ -114,7 +120,7 @@ export function parseSiteContext(raw: unknown): SiteContextData | undefined {
 		uri: text('uri'),
 		href: text('href'),
 		fromUri: text('fromUri'),
-		site: text('site'),
+		site,
 	};
 }
 

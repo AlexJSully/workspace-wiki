@@ -37,7 +37,7 @@ export interface ExternalSource extends ExternalSourceInfo {
 export interface ListedWorkspace extends WorkspaceLike {
 	/** The source this is the workspace API of. */
 	external: ExternalSource;
-	/** Forgets the listing, so the next search or read lists the source again. */
+	/** Makes the next search or read list the source again; when that fails, the listing before it is kept. */
 	relist(): void;
 	/** Lists the source again only when its listing is {@link Listing.outdated}. */
 	relistIfOutdated(): void;
@@ -79,19 +79,31 @@ function notFound(uri: vscode.Uri): Error {
 export function createListedWorkspace(source: ExternalSource, listing: Listing): ListedWorkspace {
 	const { root } = source;
 	const base = `${root.path.replace(/\/$/, '')}/`;
-	let current: Promise<Listing> | undefined = Promise.resolve(listing);
+	let latest = listing;
+	let current = Promise.resolve(listing);
+	let stale = false;
 
-	const keep = (listed: Promise<Listing>) => {
-		current = listed;
-		listed.catch(() => {
-			// Whoever asks for the files receives the failure; this only lets the next one try again.
-			if (current === listed) {
-				current = undefined;
-			}
-		});
-		return listed;
+	const keep = (listing: Promise<Listing>) => {
+		current = listing;
+		listing.then(
+			(listed) => {
+				latest = listed;
+			},
+			() => {
+				// Whoever waits for the files receives the failure; the ones listed before stay readable.
+				if (current === listing) {
+					current = Promise.resolve(latest);
+				}
+			},
+		);
 	};
-	const files = async () => (await (current ?? keep(source.list()))).files;
+	const files = async () => {
+		if (stale) {
+			stale = false;
+			keep(source.list());
+		}
+		return (await current).files;
+	};
 	const pathOf = (uri: vscode.Uri) =>
 		uri.scheme === root.scheme && uri.authority === root.authority && uri.path.startsWith(base)
 			? uri.path.slice(base.length)
@@ -100,11 +112,11 @@ export function createListedWorkspace(source: ExternalSource, listing: Listing):
 	return {
 		external: source,
 		relist: () => {
-			current = undefined;
+			stale = true;
 		},
 		relistIfOutdated: () => {
-			if (current) {
-				void keep(current.then((listed) => (listed.outdated?.() ? source.list() : listed)));
+			if (!stale) {
+				keep(current.then((listed) => (listed.outdated?.() ? source.list() : listed)));
 			}
 		},
 		workspaceFolders: [{ uri: root }],
@@ -112,7 +124,10 @@ export function createListedWorkspace(source: ExternalSource, listing: Listing):
 		findFiles: async (include, exclude) => {
 			const included = globMatcher(include);
 			const excluded = globMatcher(exclude);
-			const found = [...(await files()).keys()].filter((path) => included(path) && !excluded(path));
+			// An excluded folder hides all it holds.
+			const isHidden = (path: string) =>
+				path.split('/').some((_, i, segments) => excluded(segments.slice(0, i + 1).join('/')));
+			const found = [...(await files()).keys()].filter((path) => included(path) && !isHidden(path));
 			return found.map((path) => vscode.Uri.joinPath(root, path));
 		},
 		asRelativePath: (target) => {

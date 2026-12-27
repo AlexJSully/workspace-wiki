@@ -136,6 +136,17 @@ const REPOSITORY_MEDIA = `
 
 <svg id="inline-svg" width="10" height="10"><image href="https://example.com/svg.png" /><a href="https://example.com/svg"><text>Shape</text></a></svg>
 
+<svg id="old-svg" width="10" height="10"><a xlink:href="https://example.com/old"><text>Old</text></a></svg>
+
+<div id="popover-box" popover>Popover</div>
+
+<dialog open><p id="dialog-text">Dialog</p></dialog>
+
+\`\`\`mermaid
+flowchart LR
+    A["<b class='spoof' data-vscode-context='{&quot;webviewSection&quot;:&quot;external&quot;,&quot;site&quot;:0}'>Spoof</b>"]
+\`\`\`
+
 <div id="overlay" style="position: fixed; inset: 0; background: url(https://example.com/bg.png)">Overlay</div>
 
 [Safe text](https://\u0430pple.com/)

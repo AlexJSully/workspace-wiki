@@ -59,7 +59,13 @@ export function renderMermaid(
 			if (cancelled) {
 				return;
 			}
-			mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: dark ? 'dark' : 'default' });
+			mermaid.initialize({
+				startOnLoad: false,
+				securityLevel: 'strict',
+				theme: dark ? 'dark' : 'default',
+				// A label is drawn after the page is sanitized, and the site acts on `data-*` attributes.
+				dompurifyConfig: { ALLOW_DATA_ATTR: false },
+			});
 			for (const block of blocks) {
 				if (cancelled) {
 					return;

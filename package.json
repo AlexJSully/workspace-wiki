@@ -411,7 +411,7 @@
 					"type": "boolean",
 					"default": true,
 					"scope": "application",
-					"description": "Allow \"Open Wiki Site for a Repository or Folder\", which shows a public GitHub repository or another folder in the Wiki Site. This is the extension's only feature that uses the network: it reads from GitHub, without signing in, only for repositories you open. Turn it off to remove the command and block every request."
+					"description": "Allow \"Open Wiki Site for a Repository or Folder\", which shows a public GitHub repository or another folder in the Wiki Site. It reads from GitHub over the network, without signing in, only for repositories you open. Turn it off to remove the command and block every request."
 				}
 			}
 		}

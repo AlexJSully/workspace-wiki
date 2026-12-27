@@ -22,7 +22,7 @@ The same rule shapes how paths are handled. `Uri.fsPath` carries no scheme infor
 - **[Text Utilities](../../src/utils/textUtils.ts)**: Reads YAML front matter through `vscode.workspace.fs`, normalizes file names to human-readable titles, preserves acronym casing, handles special cases (README).
 - **[File Utilities](../../src/utils/fileUtils.ts)**: Path manipulation, hidden file detection, glob pattern matching.
 - **[Wiki Site](../../src/site/sitePanel.ts)**: Shows the wiki tree as a documentation site in a webview tab, with navigation, search, rendered pages, and themes. See [Wiki Site](./wiki-site.md).
-- **[External Sources](../../src/sources/openSource.ts)**: Opens the Wiki Site for a public GitHub repository or a folder outside the workspace. [`githubRequest.ts`](../../src/sources/githubRequest.ts) is the extension's only network code, which a lint rule enforces. See [Other repositories and folders](./wiki-site.md#other-repositories-and-folders).
+- **[External Sources](../../src/sources/openSource.ts)**: Opens the Wiki Site for a public GitHub repository or a folder outside the workspace. [`githubRequest.ts`](../../src/sources/githubRequest.ts) holds the only network requests the extension's code makes, which a lint rule enforces. See [Other repositories and folders](./wiki-site.md#other-repositories-and-folders).
 - **[Sync Module](../../src/extension.ts)**: Integrated into main extension activation, reveals active file in tree with configurable delay, respects visibility state.
 
 ## Source Code Structure
@@ -55,7 +55,7 @@ src/
 │   ├── index.ts
 │   ├── openSource.ts         # The command, recent sources, and the open sites
 │   ├── repositorySpec.ts     # Parsing of repository names and addresses
-│   ├── githubRequest.ts      # The only network code: four read-only GitHub requests
+│   ├── githubRequest.ts      # The only network requests: four read-only GitHub ones
 │   ├── githubSource.ts       # A GitHub repository's files
 │   ├── folderSource.ts       # A folder's files
 │   ├── folderFilter.ts       # Folders the settings leave out
@@ -98,7 +98,7 @@ src/
 ```mermaid
 flowchart TB
     accTitle: Workspace Wiki Extension Architecture
-    accDescr: Shows the relationships between the main modules - Extension activation, Scanner, the Tree Source shared by the Tree Provider and the Wiki Site, the External Sources that open further sites, Controllers, Utilities, and the VS Code API they all interact with.
+    accDescr: Shows the relationships between the main modules - Extension activation, Scanner, the Tree Source shared by the Tree Provider and the Wiki Site, the External Sources that open further sites and read from GitHub, Controllers, Utilities, and the VS Code API they all interact with.
     subgraph Extension["Extension (src/extension.ts)"]
         A[activate]
         B[Command Registration]
