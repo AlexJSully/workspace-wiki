@@ -1,5 +1,13 @@
 import * as vscode from 'vscode';
 
+/** What a source opened beside the workspace is. Its content is not the user's own, so it is trusted less. */
+export interface ExternalSourceInfo {
+	/** The name the site shows, such as `owner/name@ref`. */
+	name: string;
+	/** Whether it is a GitHub repository, whose files are read over the network, rather than a folder. */
+	repository: boolean;
+}
+
 /**
  * The workspace API the scanner depends on, narrowed to what it uses.
  *
@@ -26,4 +34,6 @@ export interface WorkspaceLike {
 		readFile: (uri: vscode.Uri) => Thenable<Uint8Array>;
 		readDirectory: (uri: vscode.Uri) => Thenable<[string, vscode.FileType][]>;
 	};
+	/** Set when this is a repository or folder opened beside the workspace; absent for the workspace itself. */
+	external?: ExternalSourceInfo;
 }

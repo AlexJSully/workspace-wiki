@@ -1,9 +1,10 @@
 import type { HostToView, PageData, SiteInfo, SiteNode, SiteRoute } from '@site/protocol';
 import type { HostBridge } from './bridge';
 import { el } from './dom';
-import { RouteHistory, decodeSafely, findHomePage, flattenFiles, sameRoute } from './helpers';
+import { RouteHistory, classifyHref, decodeSafely, findHomePage, flattenFiles, sameRoute } from './helpers';
 import { renderMermaid } from './mermaid';
 import { NavTree, breadcrumbs } from './navTree';
+import { PageMedia } from './pageMedia';
 import { SearchBox } from './searchBox';
 import { Toc } from './toc';
 import { landingView, loadingView, messageView, pageView, resultsView } from './views';
@@ -50,6 +51,7 @@ export class WikiSiteApp {
 	private readonly nav: NavTree;
 	private readonly search: SearchBox;
 	private readonly toc: Toc;
+	private readonly media: PageMedia;
 
 	/**
 	 * @param root The element the site renders into
@@ -61,13 +63,10 @@ export class WikiSiteApp {
 		private readonly bridge: HostBridge,
 		private readonly options: AppOptions = {},
 	) {
-		const saved = bridge.getState() as { history?: unknown; expanded?: unknown } | undefined;
+		const saved = bridge.getState() as { history?: unknown; expanded?: unknown; media?: unknown } | undefined;
 		this.history = RouteHistory.fromJSON(saved?.history);
-		const expanded = new Set(
-			Array.isArray(saved?.expanded)
-				? saved.expanded.filter((uri): uri is string => typeof uri === 'string')
-				: [],
-		);
+		const expanded = savedUris(saved?.expanded);
+		this.media = new PageMedia(bridge, savedUris(saved?.media), () => this.saveState());
 
 		this.shell = el('div', 'wiki');
 		this.shell.dataset.state = 'loading';
@@ -153,6 +152,11 @@ export class WikiSiteApp {
 				}
 				this.renderPage(message.page, message.fragment ?? this.currentFragment());
 				return;
+			case 'media':
+				if (this.page?.uri === message.uri) {
+					this.media.receive(message, this.main);
+				}
+				return;
 			case 'pageError':
 				if (this.shownPageUri() === message.uri) {
 					this.main.removeAttribute('aria-busy');
@@ -176,7 +180,7 @@ export class WikiSiteApp {
 				return;
 			case 'searchResults':
 				if (this.isSearching(message.query)) {
-					this.main.replaceChildren(resultsView(message.query, message.results));
+					this.main.replaceChildren(resultsView(message.query, message.results, message.unread));
 					this.main.scrollTop = 0;
 				}
 				return;
@@ -222,6 +226,10 @@ export class WikiSiteApp {
 		this.applyTheme(site);
 		this.renderBrand(site);
 		this.shell.dataset.state = 'ready';
+		if (site.external) {
+			// VS Code adds this to the context of every element inside, so a right-click command knows the site.
+			this.shell.dataset.vscodeContext = JSON.stringify({ site: site.external.id });
+		}
 
 		if (route) {
 			this.history.push(route);
@@ -357,6 +365,9 @@ export class WikiSiteApp {
 		const link = target.closest('a');
 		if (link) {
 			event.preventDefault();
+			// VS Code opens the link of any click that reaches the window, which would open it a second time
+			// and without the host's checks.
+			event.stopPropagation();
 			this.activateLink(link, { middle: false, modified: event.ctrlKey || event.metaKey });
 		}
 	}
@@ -386,8 +397,9 @@ export class WikiSiteApp {
 			return;
 		}
 
-		const href = link.getAttribute('href') ?? '';
-		switch (link.dataset.linkKind) {
+		// A diagram's links are drawn by Mermaid, so they carry no `data-*` attributes and may be SVG links.
+		const href = link.dataset.href ?? link.getAttribute('href') ?? link.getAttribute('xlink:href') ?? '';
+		switch (link.dataset.linkKind ?? classifyHref(href)) {
 			case 'anchor':
 				if (!click.middle) {
 					this.scrollToFragment(decodeSafely(href.slice(1)));
@@ -450,12 +462,18 @@ export class WikiSiteApp {
 		const name = this.site?.name ?? 'Workspace Wiki';
 		this.setTitle(name);
 		this.main.replaceChildren(
-			this.treeKnown ? landingView(name, this.tree) : loadingView('Looking for the home page…'),
+			this.treeKnown
+				? landingView(name, this.tree, this.site?.external)
+				: loadingView('Looking for the home page…'),
 		);
 	}
 
 	private saveState(): void {
-		this.bridge.setState({ history: this.history.toJSON(), expanded: [...this.nav.expanded] });
+		this.bridge.setState({
+			history: this.history.toJSON(),
+			expanded: [...this.nav.expanded],
+			media: [...this.media.accepted],
+		});
 	}
 
 	/** The page the current route shows: its own, or the README the home route resolves to. */
@@ -488,6 +506,7 @@ export class WikiSiteApp {
 
 	/** Stops work the shown page started before something replaces it. */
 	private release(): void {
+		this.media.release();
 		this.releasePage?.();
 		this.releasePage = undefined;
 	}
@@ -498,12 +517,15 @@ export class WikiSiteApp {
 		this.keptScroll = undefined;
 		this.page = page;
 		this.main.removeAttribute('aria-busy');
-		this.setTitle(page.title);
+		this.setTitle(page.external && this.site ? `${page.title} · ${this.site.name}` : page.title);
 
-		const { article, body } = pageView(page, this.tree);
+		const { article, body } = pageView(page, this.tree, this.site?.external?.repository);
 		this.main.replaceChildren(article);
 		this.nav.setActive(page.uri);
 		this.toc.render(body);
+		if (page.external) {
+			this.media.show(page, body, this.site?.name ?? 'another source');
+		}
 
 		if (kept !== undefined) {
 			this.main.scrollTop = kept;
@@ -546,6 +568,16 @@ export class WikiSiteApp {
 			setTimeout(() => target.classList.remove('target-flash'), 1200);
 		}
 	}
+}
+
+/**
+ * Reads a set of page URIs from saved state.
+ *
+ * @param saved The saved value
+ * @returns The URIs in it
+ */
+function savedUris(saved: unknown): Set<string> {
+	return new Set(Array.isArray(saved) ? saved.filter((uri): uri is string => typeof uri === 'string') : []);
 }
 
 /**

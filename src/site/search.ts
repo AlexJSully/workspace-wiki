@@ -5,6 +5,16 @@ import { loadPageContent } from './pageContent';
 import type { SearchResult } from './protocol';
 import { type SearchDoc, lowerCaseOf, searchDocs, toPlainText } from './searchDocs';
 
+/**
+ * Starts the search entry of a document.
+ *
+ * @param node The document's node
+ * @returns Its identity and labels, with no text
+ */
+function blankDoc(node: TreeNode): SearchDoc {
+	return { uri: node.uri.toString(), title: node.title, path: node.path, text: '' };
+}
+
 /** The text of every wiki document, read by {@link setFiles} and kept until its next call. */
 export class SearchIndex {
 	/** The index of the current documents, built or being built. */
@@ -19,10 +29,11 @@ export class SearchIndex {
 	 * Replaces the documents to index, dropping any text already read, and reads them.
 	 *
 	 * @param files The wiki's file nodes
+	 * @param limit How many of them to read; the others are found by title and path only
 	 */
-	async setFiles(files: TreeNode[]): Promise<void> {
+	async setFiles(files: TreeNode[], limit = Infinity): Promise<void> {
 		this.ready = false;
-		const docs = this.readAll(files);
+		const docs = this.readAll(files, limit);
 		this.docs = docs;
 		await docs;
 		// A later call may have replaced these documents while they were read.
@@ -53,20 +64,31 @@ export class SearchIndex {
 		return searchDocs([...(await this.docs).values()], query);
 	}
 
-	private async readAll(files: TreeNode[]): Promise<Map<string, SearchDoc>> {
-		const docs = await mapConcurrently(files, (node) => this.readDoc(node));
+	/**
+	 * Counts the documents whose text is not searched, because they were past the limit or could not be read.
+	 *
+	 * @returns How many, once the documents are read
+	 */
+	async countUnread(): Promise<number> {
+		return [...(await this.docs).values()].filter((doc) => doc.unread).length;
+	}
+
+	private async readAll(files: TreeNode[], limit: number): Promise<Map<string, SearchDoc>> {
+		const read = await mapConcurrently(files.slice(0, limit), (node) => this.readDoc(node));
+		const docs = [...read, ...files.slice(limit).map((node) => ({ ...blankDoc(node), unread: true }))];
 		return new Map(docs.map((doc) => [doc.uri, doc]));
 	}
 
 	private async readDoc(node: TreeNode): Promise<SearchDoc> {
-		const doc: SearchDoc = { uri: node.uri.toString(), title: node.title, path: node.path, text: '' };
+		const doc = blankDoc(node);
 		try {
 			// The whole file, not the first megabyte a page renders: a term near the end must still match.
 			const page = await loadPageContent(node.uri, this.readFile, { maxBytes: Infinity });
 			const raw = page.content ?? '';
 			doc.text = page.kind === 'markdown' || page.kind === 'html' ? toPlainText(raw) : raw;
 		} catch {
-			// An unreadable file stays findable by title and path.
+			// An unreadable file stays findable by title and path, and the results say so.
+			doc.unread = true;
 		}
 		return { ...doc, lower: lowerCaseOf(doc) };
 	}

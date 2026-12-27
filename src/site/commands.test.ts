@@ -1,5 +1,14 @@
 import { setMockExtensions } from '../test/mocks';
-import { GUIDE, README, createSiteManager, panelAt, sent, settle } from '../test/site';
+import {
+	GUIDE,
+	README,
+	REPOSITORY_ROOT,
+	createExternalManager,
+	createSiteManager,
+	panelAt,
+	sent,
+	settle,
+} from '../test/site';
 import { registerSiteCommands } from './commands';
 
 const vscode = require('vscode');
@@ -120,5 +129,37 @@ describe('registerSiteCommands', () => {
 
 		expect(vscode.env.openExternal).not.toHaveBeenCalled();
 		expect(vscode.env.clipboard.writeText).not.toHaveBeenCalled();
+	});
+
+	it('acts through the external site the element clicked belongs to', async () => {
+		const { manager } = createSiteManager();
+		const external = createExternalManager(true).manager;
+		registerSiteCommands(manager, (site) => (site === REPOSITORY_ROOT ? external : undefined));
+		const copyPath = vscode.commands.registerCommand.mock.calls.find(
+			(call: any) => call[0] === 'workspace-wiki.site.copyPath',
+		)[1];
+		const uri = `${REPOSITORY_ROOT}/docs/guide.md`;
+
+		await copyPath({ webviewSection: 'doc', uri, site: REPOSITORY_ROOT });
+		await copyPath({ webviewSection: 'doc', uri: GUIDE, site: 'https://github.com/closed/repo/blob/main' });
+		await copyPath({ webviewSection: 'doc', uri });
+
+		expect(vscode.env.clipboard.writeText.mock.calls).toEqual([['docs/guide.md']]);
+	});
+
+	it('warns before a link of an external site opens from the menu, and copies one without a warning', async () => {
+		const external = createExternalManager(true).manager;
+		registerSiteCommands(createSiteManager().manager, () => external);
+		const handler = (id: string) =>
+			vscode.commands.registerCommand.mock.calls.find((call: any) => call[0] === `workspace-wiki.site.${id}`)[1];
+		const context = { webviewSection: 'external', href: 'https://example.com/', site: REPOSITORY_ROOT };
+
+		await handler('openLinkExternal')(context);
+		await handler('openLinkIntegrated')(context);
+		await handler('copyLink')(context);
+
+		expect(vscode.window.showWarningMessage).toHaveBeenCalledTimes(2);
+		expect(vscode.env.openExternal).not.toHaveBeenCalled();
+		expect(vscode.env.clipboard.writeText).toHaveBeenCalledWith('https://example.com/');
 	});
 });

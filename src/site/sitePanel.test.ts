@@ -1,5 +1,16 @@
 import { createMockUri, createMockWorkspace, holdSearches } from '../test/mocks';
-import { EXTENSION, GUIDE, README, createSiteManager, panelAt, sent, settle } from '../test/site';
+import {
+	EXTENSION,
+	FOLDER_ROOT,
+	GUIDE,
+	README,
+	REPOSITORY_ROOT,
+	createExternalManager,
+	createSiteManager,
+	panelAt,
+	sent,
+	settle,
+} from '../test/site';
 import { WikiTreeSource } from '../tree/wikiTreeSource';
 import { WikiSiteManager } from './sitePanel';
 
@@ -826,5 +837,268 @@ describe('WikiSiteManager.resolveContextUri', () => {
 		const { manager } = createSiteManager();
 
 		expect(await manager.resolveContextUri(context)).toBeUndefined();
+	});
+});
+
+describe('WikiSiteManager over an external source', () => {
+	const REPOSITORY_GUIDE = `${REPOSITORY_ROOT}/docs/guide.md`;
+	const FOLDER_GUIDE = `${FOLDER_ROOT}/docs/guide.md`;
+
+	/** Opens the site on a page and waits for the page to arrive. */
+	async function openOn(repository: boolean, uri: string, extraFiles?: Record<string, string>) {
+		const external = createExternalManager(repository, extraFiles);
+		const tab = external.manager.open(createMockUri(uri));
+		panelAt().receive({ type: 'ready' });
+		panelAt().receive({ type: 'navigate', uri });
+		await settle();
+		return { ...external, tab };
+	}
+
+	it('gives the webview the bundle alone, not the folder shown, and no forms', () => {
+		const { manager } = createExternalManager(false);
+
+		manager.open();
+
+		const [, title, , options] = vscode.window.createWebviewPanel.mock.calls[0];
+		expect(title).toBe('docs-folder');
+		expect(options.localResourceRoots.map((uri: any) => uri.path)).toEqual(['/extension/dist/webview']);
+		expect(options.enableForms).toBe(false);
+	});
+
+	it('leaves the workspace’s stylesheets and logo out', async () => {
+		const settings: Record<string, unknown> = {
+			'site.customCss': ['brand.css'],
+			'site.logo': 'logo.png',
+			'site.theme': 'paper',
+		};
+		const { workspace } = createExternalManager(true, { 'favicon.svg': '<svg/>' });
+		workspace.getConfiguration = () => ({ get: (key: string) => settings[key] }) as any;
+		new WikiSiteManager(EXTENSION, workspace).open();
+
+		panelAt().receive({ type: 'ready' });
+		await settle();
+
+		expect(sent(panelAt(), 'init')[0].site).toEqual({
+			name: 'acme/docs@main',
+			theme: 'paper',
+			customCss: [],
+			external: { id: REPOSITORY_ROOT, repository: true },
+		});
+		expect(panelAt().iconPath.light.path).toBe('/extension/media/icon-light.svg');
+	});
+
+	it('says when its last tab closes, and not before', () => {
+		const { manager } = createExternalManager(true);
+		manager.onEmpty = jest.fn();
+		manager.open();
+		manager.open(undefined, { newTab: true });
+
+		panelAt(0).dispose();
+		expect(manager.onEmpty).not.toHaveBeenCalled();
+
+		panelAt(1).dispose();
+		expect(manager.onEmpty).toHaveBeenCalledTimes(1);
+	});
+
+	it('reads no page of a repository to build its tree, only the ones shown', async () => {
+		const { read } = await openOn(true, REPOSITORY_GUIDE);
+
+		expect(read.mock.calls).toEqual([['docs/guide.md']]);
+		expect(sent(panelAt(), 'page')[0].page).toMatchObject({ title: 'Guide', external: true });
+	});
+
+	it('reads the pages of a repository for the first search, and none again for the next', async () => {
+		const { manager, read } = await openOn(true, `${REPOSITORY_ROOT}/README.md`);
+		expect(read).toHaveBeenCalledTimes(1);
+
+		const [found] = await manager.search('scanner');
+		expect(found.uri).toBe(REPOSITORY_GUIDE);
+		expect(await manager.countUnread()).toBe(0);
+		const reads = read.mock.calls.length;
+		await manager.search('home');
+
+		expect(read).toHaveBeenCalledTimes(reads);
+	});
+
+	it('stops reading a large repository for search at 300 pages, and says how many it left', async () => {
+		const pages = Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`pages/p${i}.md`, 'text']));
+		const { manager, read } = createExternalManager(true, pages);
+
+		await manager.search('text');
+
+		expect(read).toHaveBeenCalledTimes(300);
+		expect(await manager.countUnread()).toBe(102);
+	});
+
+	it('follows a link between its own pages without a warning', async () => {
+		const { manager, tab } = await openOn(true, `${REPOSITORY_ROOT}/README.md`);
+
+		await manager.openLink(tab, 'docs/guide.md#top', `${REPOSITORY_ROOT}/README.md`, false);
+
+		expect(sent(panelAt(), 'goto')).toEqual([
+			{ type: 'goto', uri: REPOSITORY_GUIDE, fragment: 'top', fromUri: `${REPOSITORY_ROOT}/README.md` },
+		]);
+		expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
+	});
+
+	describe('leaving the wiki', () => {
+		/** Every way out of an external wiki, with the address each must show and open. */
+		const EXITS: {
+			exit: string;
+			repository: boolean;
+			leave(site: Awaited<ReturnType<typeof openOn>>): Promise<void>;
+			address: string;
+		}[] = [
+			{
+				exit: 'a link to another site',
+				repository: true,
+				leave: ({ manager }) => manager.openExternal('https://example.com/a', false),
+				address: 'https://example.com/a',
+			},
+			{
+				exit: 'a link to another site opened inside VS Code',
+				repository: true,
+				leave: ({ manager }) => manager.openExternal('https://example.com/a', true),
+				address: 'https://example.com/a',
+			},
+			{
+				exit: 'a mail address',
+				repository: false,
+				leave: ({ manager }) => manager.openExternal('mailto:a@example.com', false),
+				address: 'mailto:a@example.com',
+			},
+			{
+				exit: 'a file of a repository that is not a page',
+				repository: true,
+				leave: ({ manager, tab }) => manager.openLink(tab, 'script.js', REPOSITORY_GUIDE, false),
+				address: `${REPOSITORY_ROOT}/docs/script.js`,
+			},
+			{
+				exit: 'a link that climbs out of a repository',
+				repository: true,
+				leave: ({ manager, tab }) => manager.openLink(tab, '../../../../../evil/x', REPOSITORY_GUIDE, false),
+				address: 'https://github.com/evil/x',
+			},
+			{
+				exit: 'the original of a repository’s page',
+				repository: true,
+				leave: ({ manager }) => manager.openOriginal(createMockUri(REPOSITORY_GUIDE), 'preview'),
+				address: REPOSITORY_GUIDE,
+			},
+			{
+				exit: 'the original of a folder’s page',
+				repository: false,
+				leave: ({ manager }) => manager.openOriginal(createMockUri(FOLDER_GUIDE), 'editor'),
+				address: FOLDER_GUIDE,
+			},
+			{
+				exit: 'a file of a folder that is not a page',
+				repository: false,
+				leave: ({ manager, tab }) => manager.openLink(tab, 'script.js', FOLDER_GUIDE, false),
+				address: `${FOLDER_ROOT}/docs/script.js`,
+			},
+		];
+
+		/** Everything VS Code was asked to open. */
+		const opened = () =>
+			[...vscode.env.openExternal.mock.calls, ...vscode.commands.executeCommand.mock.calls]
+				.flat()
+				.filter((argument: any) => typeof argument?.scheme === 'string')
+				.map(String);
+
+		test.each(EXITS)('warns about $exit, showing its address, and opens it once agreed', async (row) => {
+			const site = await openOn(row.repository, row.repository ? REPOSITORY_GUIDE : FOLDER_GUIDE);
+			vscode.window.showWarningMessage.mockResolvedValueOnce('Open link');
+
+			await row.leave(site);
+
+			expect(vscode.window.showWarningMessage).toHaveBeenCalledTimes(1);
+			expect(vscode.window.showWarningMessage.mock.calls[0][1].detail.split('\n').at(-1)).toBe(row.address);
+			expect(opened()).toEqual([createMockUri(row.address).toString()]);
+		});
+
+		test.each(EXITS)('opens nothing for $exit when the reader cancels', async (row) => {
+			const site = await openOn(row.repository, row.repository ? REPOSITORY_GUIDE : FOLDER_GUIDE);
+
+			await row.leave(site);
+
+			expect(vscode.window.showWarningMessage).toHaveBeenCalledTimes(1);
+			expect(opened()).toEqual([]);
+		});
+
+		test.each([
+			{ disguise: 'a look-alike domain', url: 'https://\u0430pple.com/', shown: 'https://xn--pple-43d.com/' },
+			{
+				disguise: 'a name before the real host',
+				url: 'https://github.com@evil.example/',
+				shown: 'Site: evil.example\n',
+			},
+			{
+				disguise: 'text running right to left',
+				url: 'https://evil.example/\u202Egnp.exe',
+				shown: 'https://evil.example/%E2%80%AEgnp.exe',
+			},
+			{ disguise: 'a backslash', url: 'https://evil.example\\@github.com/', shown: 'Site: evil.example\n' },
+		])('shows through $disguise', async ({ url, shown }) => {
+			const { manager } = createExternalManager(true);
+
+			await manager.openExternal(url, false);
+
+			expect(vscode.window.showWarningMessage.mock.calls[0][1].detail).toContain(shown);
+		});
+
+		test.each(['vscode://evil.extension/run', 'command:workbench.action.quit', 'file:///etc/hosts', 'not a url'])(
+			'neither offers nor opens %s',
+			async (url) => {
+				const { manager } = createExternalManager(true);
+
+				await manager.openExternal(url, false);
+
+				expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
+				expect(opened()).toEqual([]);
+			},
+		);
+
+		it('never warns about a link in the workspace’s own wiki', async () => {
+			const { manager } = createSiteManager();
+
+			await manager.openExternal('https://example.com/a', false);
+			await manager.openOriginal(createMockUri(GUIDE), 'editor');
+
+			expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
+			expect(opened()).toEqual(['https://example.com/a', GUIDE]);
+		});
+	});
+
+	describe('readImage', () => {
+		it('reads an image of the wiki, with its media type', async () => {
+			const { manager } = createExternalManager(true);
+
+			const { data, mimeType } = await manager.readImage('logo.png', REPOSITORY_GUIDE);
+
+			expect(new TextDecoder().decode(data)).toBe('png bytes');
+			expect(mimeType).toBe('image/png');
+		});
+
+		test.each([
+			{ request: 'an image on another site', src: 'https://example.com/a.png' },
+			{ request: 'an image outside the root', src: '../../../../../../other/repo/blob/main/a.png' },
+			{ request: 'a file that is not an image', src: 'script.js' },
+			{ request: 'an image that is not listed', src: 'missing.png' },
+			{ request: 'a file on this computer', src: 'file:///etc/logo.png' },
+			{ request: 'embedded data', src: 'data:image/png;base64,AAAA' },
+		])('refuses $request without reading anything', async ({ src }) => {
+			const { manager, read } = createExternalManager(true);
+
+			await expect(manager.readImage(src, REPOSITORY_GUIDE)).rejects.toThrow();
+			expect(read).not.toHaveBeenCalled();
+		});
+
+		it('refuses an image named by a page that is not in the wiki', async () => {
+			const { manager, read } = createExternalManager(true);
+
+			await expect(manager.readImage('logo.png', `${REPOSITORY_ROOT}/docs/other.md`)).rejects.toThrow();
+			expect(read).not.toHaveBeenCalled();
+		});
 	});
 });

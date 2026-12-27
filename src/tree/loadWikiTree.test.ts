@@ -75,4 +75,23 @@ describe('loadWikiTree', () => {
 
 		expect(vscode.commands.executeCommand).toHaveBeenLastCalledWith('setContext', INDEXED_FILES_CONTEXT, {});
 	});
+
+	test.each([
+		{ kind: 'repository', repository: true, reads: 0, title: 'Zeta' },
+		{ kind: 'folder', repository: false, reads: 3, title: 'Named in the page' },
+	])('names the pages of a $kind after $reads reads, leaving the context key alone', async (row) => {
+		const vscode = require('vscode');
+		const contents = { [files[0].toString()]: '---\ntitle: Named in the page\n---\n' };
+		const workspace = createMockWorkspace(
+			{},
+			{ contents, files: (pattern) => (pattern === '**/*.md' ? files : []) },
+		);
+		const readFile = jest.spyOn(workspace.fs, 'readFile');
+
+		const tree = await loadWikiTree({ ...workspace, external: { name: 'docs', repository: row.repository } });
+
+		expect(tree[1].title).toBe(row.title);
+		expect(readFile.mock.calls.filter(([uri]) => files.includes(uri))).toHaveLength(row.reads);
+		expect(vscode.commands.executeCommand).not.toHaveBeenCalled();
+	});
 });

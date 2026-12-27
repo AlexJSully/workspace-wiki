@@ -1,0 +1,323 @@
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import type { ExtensionContext } from 'vscode';
+import { createFakeGithub } from '../test/github';
+import { createMockUri } from '../test/mocks';
+import { EXTENSION, panelAt, sent, settle } from '../test/site';
+import { ExternalSites } from './openSource';
+
+const vscode = require('vscode');
+
+const ROOT = 'https://github.com/acme/docs/blob/main';
+const FILES = { 'README.md': '# Home', 'docs/guide.md': '# Guide' };
+
+/** What the extension keeps between sessions. */
+let saved: Record<string, unknown>;
+let sites: ExternalSites;
+let github: ReturnType<typeof createFakeGithub>;
+const log = jest.fn();
+
+beforeEach(() => {
+	saved = {};
+	const globalState = {
+		get: (key: string) => saved[key],
+		update: async (key: string, value: unknown) => {
+			saved[key] = value;
+		},
+	} as unknown as ExtensionContext['globalState'];
+	sites = new ExternalSites({ extensionUri: EXTENSION, globalState }, log);
+	github = createFakeGithub({ files: FILES });
+	jest.spyOn(globalThis, 'fetch').mockImplementation(github.fetch);
+});
+
+/** Answers the command's list with the entry whose label holds some text, and returns every label. */
+function choose(text: string): string[] {
+	const labels: string[] = [];
+	vscode.window.showQuickPick.mockImplementationOnce(async (choices: { label: string }[]) => {
+		labels.push(...choices.map(({ label }) => label));
+		return choices.find(({ label }) => label.includes(text));
+	});
+	return labels;
+}
+
+/** Runs the command, typing an address and agreeing to contact GitHub. */
+async function openRepository(address = 'acme/docs'): Promise<void> {
+	choose('GitHub repository');
+	vscode.window.showInputBox.mockResolvedValueOnce(address);
+	vscode.window.showWarningMessage.mockResolvedValueOnce('Open');
+	await sites.open();
+}
+
+/** Runs the command, choosing a folder in the dialog. */
+async function openFolder(uri: string): Promise<void> {
+	choose('Folder on disk');
+	vscode.window.showOpenDialog.mockResolvedValueOnce([createMockUri(uri)]);
+	await sites.open();
+}
+
+/** Turns the setting that allows other sources off. */
+function turnOff(): void {
+	const get = (key: string, fallback?: unknown) => (key === 'site.openOtherSources' ? false : fallback);
+	vscode.workspace.getConfiguration.mockReturnValueOnce({ get });
+}
+
+describe('ExternalSites.open', () => {
+	it('opens a repository in a tab named after it', async () => {
+		await openRepository();
+		panelAt().receive({ type: 'ready' });
+		await settle();
+
+		expect(vscode.window.createWebviewPanel.mock.calls[0][1]).toBe('acme/docs@main');
+		expect(sent(panelAt(), 'init')[0].site).toMatchObject({ external: { id: ROOT, repository: true } });
+		expect(sites.find(ROOT)?.openTabs).toHaveLength(1);
+	});
+
+	it('asks GitHub nothing before the user agrees, naming the repository', async () => {
+		choose('GitHub repository');
+		vscode.window.showInputBox.mockResolvedValueOnce('https://github.com/acme/docs');
+
+		await sites.open();
+
+		const [message, { modal, detail }] = vscode.window.showWarningMessage.mock.calls[0];
+		expect(message).toBe('Read acme/docs from GitHub?');
+		expect(modal).toBe(true);
+		expect(detail).toContain('IP address');
+		expect(detail).toContain('a search reads');
+		expect(github.requests).toEqual([]);
+		expect(vscode.window.createWebviewPanel).not.toHaveBeenCalled();
+		expect(saved).toEqual({});
+	});
+
+	it('does nothing but say why while the setting is off', async () => {
+		turnOff();
+
+		await sites.open();
+
+		expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(expect.stringContaining('turned off'));
+		expect(vscode.window.showQuickPick).not.toHaveBeenCalled();
+		expect(github.requests).toEqual([]);
+	});
+
+	it('opens a folder without a request or a question', async () => {
+		vscode.workspace.fs.readDirectory.mockResolvedValueOnce([['README.md', vscode.FileType.File]]);
+
+		await openFolder('/elsewhere/docs');
+
+		expect(vscode.window.createWebviewPanel.mock.calls[0][1]).toBe('docs');
+		expect(github.requests).toEqual([]);
+		expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
+	});
+
+	it('refuses a folder another extension would have to fetch', async () => {
+		await openFolder('vscode-vfs://github/acme/docs');
+
+		expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(expect.stringContaining('on this computer'));
+		expect(vscode.workspace.fs.readDirectory).not.toHaveBeenCalled();
+		expect(vscode.window.createWebviewPanel).not.toHaveBeenCalled();
+	});
+
+	it('says why a repository cannot be opened, and does not keep it', async () => {
+		await openRepository('acme/missing');
+
+		expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(
+			expect.stringMatching(/could not open acme\/missing: There is no public repository/),
+		);
+		expect(vscode.window.createWebviewPanel).not.toHaveBeenCalled();
+		expect(saved).toEqual({});
+	});
+
+	it('records why an opening failed, and after how long', async () => {
+		jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('', { status: 500 }));
+
+		await openRepository();
+
+		expect(log.mock.calls).toEqual([
+			[expect.stringMatching(/^Opening another source failed after \d+ ms: GitHub answered .*HTTP 500/)],
+		]);
+	});
+
+	it('opens nothing, saves nothing, and reports no failure when the user cancels', async () => {
+		let cancel = () => {};
+		const token = { onCancellationRequested: (listener: () => void) => ((cancel = listener), { dispose() {} }) };
+		vscode.window.withProgress.mockImplementationOnce(
+			(_options: unknown, task: (progress: unknown, token: unknown) => unknown) =>
+				task({ report: jest.fn() }, token),
+		);
+		const fetch = jest.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(() => {}));
+
+		const opening = openRepository();
+		await settle();
+		cancel();
+		await opening;
+
+		expect(vscode.window.withProgress.mock.calls[0][0]).toMatchObject({ cancellable: true });
+		expect(fetch.mock.calls.every(([, init]) => init?.signal?.aborted)).toBe(true);
+		expect(vscode.window.createWebviewPanel).not.toHaveBeenCalled();
+		expect(vscode.window.showErrorMessage).not.toHaveBeenCalled();
+		expect(log).not.toHaveBeenCalled();
+		expect(saved).toEqual({});
+	});
+
+	it('tells the user when a repository is too large to list whole', async () => {
+		github = createFakeGithub({ files: FILES, limit: 1 });
+		jest.spyOn(globalThis, 'fetch').mockImplementation(github.fetch);
+
+		await openRepository();
+
+		expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(
+			expect.stringMatching(/^acme\/docs@main: This repository is too large/),
+		);
+	});
+
+	test.each([
+		{ value: '', problem: undefined },
+		{ value: 'acme/docs', problem: undefined },
+		{ value: 'file:///elsewhere/docs', problem: undefined },
+		{ value: 'acme', problem: expect.stringContaining('Enter owner/name') },
+		{ value: 'https://gitlab.com/acme/docs', problem: expect.stringContaining('Only repositories on github.com') },
+		{ value: 'file://server/share', problem: expect.stringContaining('Only a folder on this computer') },
+	])('checks "$value" as it is typed', async ({ value, problem }) => {
+		choose('GitHub repository');
+		await sites.open();
+
+		const [{ validateInput }] = vscode.window.showInputBox.mock.calls[0];
+
+		expect(validateInput(value)).toEqual(problem);
+	});
+
+	it('reveals a source already open, however its address was written', async () => {
+		await openRepository();
+		const asked = github.requests.length;
+
+		await openRepository('acme/docs@main');
+		expect(github.requests).toHaveLength(asked);
+		await openRepository('https://github.com/acme/docs/tree/main');
+
+		expect(vscode.window.createWebviewPanel).toHaveBeenCalledTimes(1);
+		expect(panelAt().reveal).toHaveBeenCalledTimes(2);
+	});
+});
+
+describe('ExternalSites recent sources', () => {
+	it('keeps the last five opened, newest first, as plain names and folder addresses', async () => {
+		saved.recentSources = ['a/1@main', 'a/2@main', 'acme/docs@main', 'file:///x', 'a/4@main'];
+
+		await openRepository('https://github.com/acme/docs?token=secret');
+
+		expect(saved.recentSources).toEqual(['acme/docs@main', 'a/1@main', 'a/2@main', 'file:///x', 'a/4@main']);
+	});
+
+	it('opens a recent repository without asking again', async () => {
+		saved.recentSources = ['acme/docs@main'];
+		choose('acme/docs@main');
+
+		await sites.open();
+
+		expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
+		expect(sites.find(ROOT)).toBeDefined();
+	});
+
+	it('offers only saved entries that name a source', async () => {
+		saved.recentSources = [7, '../../x', 'vscode-vfs://github/a/b', 'https://user:pass@github.com/a/b', 'a/b@main'];
+		const labels = choose('nothing');
+
+		await sites.open();
+
+		expect(labels).toEqual([
+			'$(repo) a/b@main',
+			'$(repo) GitHub repository…',
+			'$(folder-opened) Folder on disk…',
+			'$(clear-all) Clear recent sources',
+		]);
+	});
+
+	it('clears them', async () => {
+		saved.recentSources = ['a/b@main'];
+		choose('Clear recent sources');
+
+		await sites.open();
+
+		expect(saved.recentSources).toBeUndefined();
+		expect(vscode.window.createWebviewPanel).not.toHaveBeenCalled();
+	});
+});
+
+describe('ExternalSites open sites', () => {
+	it('forgets a source once its last tab closes', async () => {
+		await openRepository();
+
+		panelAt().dispose();
+
+		expect(sites.find(ROOT)).toBeUndefined();
+	});
+
+	it('closes every site when disposed', async () => {
+		await openRepository();
+
+		sites.dispose();
+
+		expect(panelAt().dispose).toHaveBeenCalledTimes(1);
+		expect(sites.find(ROOT)).toBeUndefined();
+	});
+
+	it('closes every site when the setting is turned off', async () => {
+		await openRepository();
+		turnOff();
+
+		sites.refresh(false);
+
+		expect(panelAt().dispose).toHaveBeenCalled();
+		expect(sites.find(ROOT)).toBeUndefined();
+	});
+
+	test.each([
+		{ cause: 'the user refreshes', relist: true, requests: 1 },
+		{ cause: 'a setting changes', relist: false, requests: 0 },
+	])('asks GitHub for a repository’s files $requests more times when $cause', async ({ relist, requests }) => {
+		await openRepository();
+		await settle();
+		const asked = github.requests.length;
+
+		sites.refresh(relist);
+		await settle();
+
+		expect(github.requests).toHaveLength(asked + requests);
+	});
+
+	it('shows a saved page of an open folder again', async () => {
+		const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'workspace-wiki-'));
+		try {
+			fs.writeFileSync(path.join(folder, 'README.md'), '# Before');
+			const page = createMockUri(path.join(folder, 'README.md'));
+			await openFolder(folder);
+			panelAt().receive({ type: 'navigate', uri: page.toString() });
+			await settle();
+
+			fs.writeFileSync(page.fsPath, '# After');
+			await sites.handleSave(page);
+
+			expect(sent(panelAt(), 'page').map((message) => message.page.content)).toEqual(['# Before', '# After']);
+		} finally {
+			fs.rmSync(folder, { recursive: true });
+		}
+	});
+
+	it('sends GitHub only GET requests to its two hosts, with no credential, however the site is used', async () => {
+		await openRepository();
+		panelAt().receive({ type: 'ready' });
+		panelAt().receive({ type: 'navigate', uri: `${ROOT}/docs/guide.md` });
+		await settle();
+		panelAt().receive({ type: 'search', query: 'guide' });
+		panelAt().receive({ type: 'loadMedia', uri: `${ROOT}/docs/guide.md`, sources: ['a.png'] });
+		await settle();
+
+		expect(github.requests.length).toBeGreaterThan(3);
+		for (const { address, init } of github.requests) {
+			expect(address).toMatch(/^https:\/\/(api\.github\.com|raw\.githubusercontent\.com)\//);
+			expect(init).toMatchObject({ method: 'GET', credentials: 'omit', redirect: 'error' });
+			expect(init.headers).toBeUndefined();
+			expect(init.body).toBeUndefined();
+		}
+	});
+});

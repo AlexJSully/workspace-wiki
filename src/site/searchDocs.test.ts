@@ -110,7 +110,26 @@ describe('toPlainText', () => {
 		{ description: 'emphasis and code marks', input: '**bold** `code` _it_', expected: 'bold code it' },
 		{ description: 'tags and comments', input: '<p>Hi<!-- note --></p>', expected: ' Hi  ' },
 		{ description: 'script bodies', input: 'a<script>evil()</script>b', expected: 'a b' },
+		{
+			description: 'style bodies after an unclosed script',
+			input: 'a<script <STYLE>x{}</style>b',
+			expected: 'a<script  b',
+		},
+		{ description: 'a link target holding parentheses', input: '[a](b_(c)) d', expected: 'a d' },
 	])('removes $description', ({ input, expected }) => {
 		expect(toPlainText(input)).toBe(expected);
 	});
+
+	test.each(['<!--', '<script', '<style>', '<', '<a ', '[', '[a](', '![', '[a](()'])(
+		'reads 200 KB of an unfinished %s without stalling the extension host',
+		(unfinished) => {
+			const text = unfinished.repeat(200_000 / unfinished.length);
+
+			const started = performance.now();
+			toPlainText(text);
+
+			// A step that rescans the rest of the text from each match takes seconds here.
+			expect(performance.now() - started).toBeLessThan(250);
+		},
+	);
 });

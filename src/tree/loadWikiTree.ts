@@ -1,7 +1,14 @@
 import { scanWorkspaceDocs } from '@scanner';
 import { flattenFiles } from '@site/webview/helpers';
 import type { TreeNode, WorkspaceLike } from '@types';
-import { type FrontMatterData, getFileName, getPathDepth, isReadmeFile } from '@utils';
+import {
+	type FrontMatterData,
+	extractFrontMatter,
+	getFileName,
+	getPathDepth,
+	isReadmeFile,
+	mapConcurrently,
+} from '@utils';
 import * as vscode from 'vscode';
 import { buildTree } from './buildTree';
 
@@ -50,9 +57,29 @@ function inReadingOrder(uris: vscode.Uri[], target: vscode.Uri | undefined): vsc
 let latestLoad = 0;
 
 /**
+ * Reads the front matter of an external source's documents, which only the source's own file system may
+ * read. A repository's is left blank, since reading it would download every document to name them.
+ *
+ * @param workspace The workspace the documents are in
+ * @param uris The documents
+ * @returns The front matter by `uri.toString()`; empty for the workspace itself, whose {@link buildTree} reads
+ */
+export async function readExternalFrontMatter(
+	workspace: WorkspaceLike,
+	uris: vscode.Uri[],
+): Promise<Map<string, FrontMatterData>> {
+	const { external, fs } = workspace;
+	const read = await mapConcurrently(external ? uris : [], async (uri): Promise<[string, FrontMatterData]> => [
+		uri.toString(),
+		external?.repository ? { title: null, description: null } : await extractFrontMatter(uri, fs),
+	]);
+	return new Map(read);
+}
+
+/**
  * Scans the workspace and builds the wiki tree using the `directorySort` and `acronymCasing` settings,
  * then publishes its files as the {@link INDEXED_FILES_CONTEXT} context key when no newer call has
- * started.
+ * started. A source opened beside the workspace is not published, since the menus are the workspace's.
  *
  * The one route from settings to tree, so the sidebar and the wiki site cannot disagree on which
  * documents appear, their order, or their titles.
@@ -65,7 +92,7 @@ export async function loadWikiTree(
 	workspace: WorkspaceLike,
 	{ target, onBatch, log }: LoadWikiTreeOptions = {},
 ): Promise<TreeNode[]> {
-	const load = ++latestLoad;
+	const load = workspace.external ? undefined : ++latestLoad;
 	const started = performance.now();
 	const uris = await scanWorkspaceDocs(workspace);
 	log?.(`Found ${uris.length} documents in ${Math.round(performance.now() - started)} ms.`);
@@ -78,9 +105,9 @@ export async function loadWikiTree(
 		acronyms = config.get('acronymCasing') || [];
 	}
 
-	const frontMatter = new Map<string, FrontMatterData>();
+	const frontMatter = await readExternalFrontMatter(workspace, uris);
 	const batch = new Set<vscode.Uri>();
-	for (let size = FIRST_BATCH; size < uris.length; size *= 2) {
+	for (let size = FIRST_BATCH; frontMatter.size < uris.length && size < uris.length; size *= 2) {
 		const unread = uris.filter((uri) => !batch.has(uri));
 		const next = inReadingOrder(unread, target?.()).slice(0, size - batch.size);
 		next.forEach((uri) => batch.add(uri));

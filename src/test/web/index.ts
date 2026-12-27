@@ -45,6 +45,7 @@ test('registers its commands', async () => {
 		'workspace-wiki.refresh',
 		'workspace-wiki.openSite',
 		'workspace-wiki.openInSite',
+		'workspace-wiki.openSource',
 		'workspace-wiki.site.openInNewTab',
 		'workspace-wiki.site.openLinkIntegrated',
 	]) {

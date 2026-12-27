@@ -1,4 +1,3 @@
-import { openInEditor, openInPreview } from '@controllers';
 import * as vscode from 'vscode';
 import { parseSiteContext } from './messages';
 import type { WikiSiteManager } from './sitePanel';
@@ -9,33 +8,47 @@ import type { WikiSiteManager } from './sitePanel';
  * on what {@link WikiSiteManager.resolveContextUri} accepts, a wiki page or a workspace file, and link
  * commands on an external link's `href`.
  *
- * @param manager The site manager, which resolves and opens what each command names
+ * @param workspaceSite The workspace's site manager, which resolves and opens what each command names
+ * @param findExternal Finds the manager of an external source by the `site` its pages' context carries
  * @returns The command registrations, for the extension to dispose
  */
-export function registerSiteCommands(manager: WikiSiteManager): vscode.Disposable[] {
-	const onPage = (id: string, act: (uri: vscode.Uri) => unknown) =>
+export function registerSiteCommands(
+	workspaceSite: WikiSiteManager,
+	findExternal: (site: string) => WikiSiteManager | undefined = () => undefined,
+): vscode.Disposable[] {
+	const managerOf = (context: unknown) => {
+		const site = parseSiteContext(context)?.site;
+		return site === undefined ? workspaceSite : findExternal(site);
+	};
+	const onPage = (id: string, act: (manager: WikiSiteManager, uri: vscode.Uri) => unknown) =>
 		vscode.commands.registerCommand(`workspace-wiki.site.${id}`, async (context: unknown) => {
-			const uri = await manager.resolveContextUri(context);
-			if (uri) {
-				await act(uri);
+			const manager = managerOf(context);
+			const uri = await manager?.resolveContextUri(context);
+			if (manager && uri) {
+				await act(manager, uri);
 			}
 		});
-	const onLink = (id: string, act: (href: string) => unknown) =>
+	const onLink = (id: string, act: (manager: WikiSiteManager, href: string) => unknown) =>
 		vscode.commands.registerCommand(`workspace-wiki.site.${id}`, async (context: unknown) => {
+			const manager = managerOf(context);
 			const href = parseSiteContext(context)?.href;
-			if (href !== undefined) {
-				await act(href);
+			if (manager && href !== undefined) {
+				await act(manager, href);
 			}
 		});
 
 	return [
-		onPage('openInNewTab', (uri) => manager.open(uri, { newTab: true })),
-		onPage('openToSide', (uri) => manager.open(uri, { newTab: true, viewColumn: vscode.ViewColumn.Beside })),
-		onPage('openOriginal', openInPreview),
-		onPage('editSource', openInEditor),
-		onPage('copyPath', (uri) => vscode.env.clipboard.writeText(vscode.workspace.asRelativePath(uri, false))),
-		onLink('openLinkExternal', (href) => manager.openExternal(href, false)),
-		onLink('openLinkIntegrated', (href) => manager.openExternal(href, true)),
-		onLink('copyLink', (href) => vscode.env.clipboard.writeText(href)),
+		onPage('openInNewTab', (manager, uri) => manager.open(uri, { newTab: true })),
+		onPage('openToSide', (manager, uri) =>
+			manager.open(uri, { newTab: true, viewColumn: vscode.ViewColumn.Beside }),
+		),
+		onPage('openOriginal', (manager, uri) => manager.openOriginal(uri, 'preview')),
+		onPage('editSource', (manager, uri) => manager.openOriginal(uri, 'editor')),
+		onPage('copyPath', (manager, uri) =>
+			vscode.env.clipboard.writeText(manager.workspace.asRelativePath(uri, false)),
+		),
+		onLink('openLinkExternal', (manager, href) => manager.openExternal(href, false)),
+		onLink('openLinkIntegrated', (manager, href) => manager.openExternal(href, true)),
+		onLink('copyLink', (_manager, href) => vscode.env.clipboard.writeText(href)),
 	];
 }

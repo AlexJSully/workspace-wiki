@@ -1,6 +1,6 @@
 # Wiki Site
 
-The Wiki Site presents the documents the sidebar tree shows as a documentation site in an editor tab: a header with the workspace name, logo, and search; a navigation tree; breadcrumbs; the rendered page; and an "On this page" outline. It runs entirely inside VS Code, on desktop and in VS Code for the Web, and makes no network requests of its own.
+The Wiki Site presents the documents the sidebar tree shows as a documentation site in an editor tab: a header with the workspace name, logo, and search; a navigation tree; breadcrumbs; the rendered page; and an "On this page" outline. It runs entirely inside VS Code, on desktop and in VS Code for the Web. For the workspace it makes no network requests of its own; it can also show [another repository or folder](#other-repositories-and-folders), and only a GitHub repository is read over the network.
 
 ## Implementation
 
@@ -17,12 +17,14 @@ The site has an extension-host half and a webview half, joined by the messages i
 | [`searchDocs.ts`](../../src/site/searchDocs.ts)               | Both           | Ranking and snippets, free of the `vscode` module so the Cypress harness runs the same code             |
 | [`links.ts`](../../src/site/links.ts)                         | Extension host | Resolves a link written in a page to a wiki page, a workspace file, or an external URL                  |
 | [`branding.ts`](../../src/site/branding.ts)                   | Extension host | Finds the logo for the header and tab                                                                   |
+| [`linkWarning.ts`](../../src/site/linkWarning.ts)             | Extension host | Asks before a link out of another source's wiki opens                                                   |
 | [`webview/app.ts`](../../src/site/webview/app.ts)             | Webview        | `WikiSiteApp`: the page shell, routing and history, and link clicks                                     |
 | [`webview/navTree.ts`](../../src/site/webview/navTree.ts)     | Webview        | The navigation tree, rebuilt as the tree grows and updated in place as pages change; the breadcrumbs    |
 | [`webview/searchBox.ts`](../../src/site/webview/searchBox.ts) | Webview        | The header search box and its title suggestions                                                         |
 | [`webview/toc.ts`](../../src/site/webview/toc.ts)             | Webview        | The "On this page" outline                                                                              |
 | [`webview/views.ts`](../../src/site/webview/views.ts)         | Webview        | The page body, the open buttons, and the landing, results, message, and loading views                   |
 | [`webview/render.ts`](../../src/site/webview/render.ts)       | Webview        | Renders Markdown with markdown-it, sanitizes with DOMPurify, highlights with highlight.js               |
+| [`webview/pageMedia.ts`](../../src/site/webview/pageMedia.ts) | Webview        | Placeholders, the warning bar, and the loaded images of another source's pages                          |
 | [`webview/mermaid.ts`](../../src/site/webview/mermaid.ts)     | Webview        | Loads Mermaid on the first page that has a diagram, and stops drawing when the page is replaced         |
 | [`webview/helpers.ts`](../../src/site/webview/helpers.ts)     | Webview        | DOM-free logic: link classification, slugs, image paths, history, suggestions                           |
 | [`webview/site.css`](../../src/site/webview/site.css)         | Webview        | Layout and the four themes                                                                              |
@@ -42,20 +44,81 @@ The key changes only on a rescan: **Refresh**, a `workspaceWiki` setting change,
 
 A second open reveals the existing tab. A new tab opens only on request, from a middle click or the right-click menu.
 
+## Other repositories and folders
+
+**Open Wiki Site for a Repository or Folder…** (`workspace-wiki.openSource`), in the Command Palette, opens the site for a public GitHub repository or for a folder that is not in the workspace. The sidebar and the workspace's own site stay as they are. The code is in [`src/sources/`](../../src/sources/openSource.ts):
+
+| Module                                                       | Role                                                                                                   |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| [`openSource.ts`](../../src/sources/openSource.ts)           | The command, the recent sources, and one `WikiSiteManager` per open source                             |
+| [`repositorySpec.ts`](../../src/sources/repositorySpec.ts)   | Reads what the user typed as an owner, name, branch or tag, and folder                                 |
+| [`githubRequest.ts`](../../src/sources/githubRequest.ts)     | The extension's only network code                                                                      |
+| [`githubSource.ts`](../../src/sources/githubSource.ts)       | Lists a repository's files and reads them                                                              |
+| [`folderSource.ts`](../../src/sources/folderSource.ts)       | Lists a folder's files and reads them through `workspace.fs`                                           |
+| [`folderFilter.ts`](../../src/sources/folderFilter.ts)       | Which folders the settings rule out, so they are not listed                                            |
+| [`listedWorkspace.ts`](../../src/sources/listedWorkspace.ts) | Presents a list of files as a `WorkspaceLike`, so the scanner, tree, and site read it like a workspace |
+
+- **Repository:** `owner/name`, `owner/name@ref`, `owner/name/folder`, `owner/name@ref/folder`, the `git@github.com:owner/name.git` clone address, or a `github.com` repository, branch, or folder address. The site is named `owner/name@ref`, plus the folder when one was named. Titles come from file names, since reading front matter would download every document.
+- **Folder:** a folder on this computer, or on the SSH, WSL, or dev container machine VS Code is connected to. `isDiskFolder` accepts only the `file` and `vscode-remote` schemes, and no `file` address naming another computer. Symbolic links are skipped.
+
+The `workspaceWiki` file discovery, sort, title, and theme settings apply. `site.logo` and `site.customCss` do not, and neither do a repository's `.gitignore` files, since every file listed is a committed one.
+
+The last five sources are kept in the extension's global state on this machine, without Settings Sync, after each opens successfully. **Clear recent sources** in the same list removes them.
+
+### Requests
+
+A repository is not cloned, forked, or saved to disk. File contents are held in memory until the source's last tab closes. [`readGithub`](../../src/sources/githubRequest.ts) makes these requests and no others:
+
+| Request                                                                   | When                                                                                             |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `api.github.com/repos/{owner}/{name}`                                     | Opening a repository, for its current name and default branch                                    |
+| `api.github.com/repos/{owner}/{name}/git/trees/{ref}`                     | Opening it and each **Refresh**, for the file list                                               |
+| `api.github.com/repos/{owner}/{name}/git/matching-refs/{heads or tags}/…` | Opening an address whose branch or tag name holds a `/`                                          |
+| `raw.githubusercontent.com/{owner}/{name}/{ref}/{path}`                   | Showing a page, loading a page's images after a click, and the first search, for up to 300 pages |
+
+- Every request is a `GET` without a body, credential, cookie, or referrer. GitHub receives the user's IP address and what the address above names. Private repositories cannot be opened; a clone of one opens as a folder.
+- The caller passes the kind of read and its parts, never an address. The parts are checked, and the finished address is checked against the two hosts before it is sent.
+- Redirects are refused, so a repository that was renamed has to be opened by its current name.
+- A request ends after 30 seconds, including the time VS Code takes to prepare the connection. A file is read up to 10 MB, and a listing up to 20 MB.
+- When GitHub cuts a listing short, the folders are listed one by one, up to about 30 requests, and the user is told if some are still missing. GitHub's limit for requests made without signing in is reported with the time it ends.
+- [`eslint.config.mjs`](../../eslint.config.mjs) bans `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `WebTransport`, and `sendBeacon` in every other source file.
+
+The repository's details and its file list are requested at the same time. A notification shows what is being read, with the number of files found so far when folders are listed one by one. **Cancel** ends the open requests and sends no more.
+
+A dialog names a typed repository before the first request. The command ignores its arguments, so nothing but the user's own choice decides what opens. Turning `workspaceWiki.site.openOtherSources` off hides the command, closes the open sources, and makes `readGithub` refuse every request.
+
+### Pages from another source
+
+Their content is not the user's own, so it is held to stricter rules than the workspace's:
+
+| Content                                                     | Workspace                  | Repository or other folder                                                        |
+| ----------------------------------------------------------- | -------------------------- | --------------------------------------------------------------------------------- |
+| Images in the wiki's own folders                            | Load                       | A placeholder each, until **Load media** in the page's one warning bar is clicked |
+| Images on other sites                                       | `https:` ones load         | Never load                                                                        |
+| Video and audio                                             | Blocked by the page policy | A placeholder that cannot be loaded                                               |
+| Links to a page of the same wiki                            | Open in the site           | Open in the site                                                                  |
+| Every other link, and the buttons that open the source file | Open                       | Ask first: "This link may be dangerous", with the site and the full address       |
+
+- **Load media** covers one page, for as long as the tab is open. The webview asks for at most 100 images, and the host reads each one, checks that it is an image inside the source, and sends its bytes, which the webview shows as a `blob:` image.
+- `img-src` in the page's Content Security Policy is `blob:` alone, so an image, embedded `data:` image, or stylesheet background a document writes cannot load. `localResourceRoots` holds only `dist/webview`, not the folder shown.
+- On top of what is removed from every page, the sanitizer removes `source`, `track`, `map`, `area`, and SVG image elements, and the `style`, `srcset`, `poster`, and `background` attributes. It keeps the text alignment of table cells.
+- A link's `href` is replaced with `#` and shown as its title. The host resolves it and asks in [`linkWarning.ts`](../../src/site/linkWarning.ts), for clicks and right-click commands alike. The dialog shows the parsed address, so a look-alike domain appears in its encoded form.
+- A repository's files open on `github.com`, so its pages have **View on GitHub** in place of **Open preview** and **Edit source**.
+
 ## Loading
 
 The page shows first, and the navigation fills in around it.
 
 1. The tab opens on the file the command named. With no file named, a single-folder workspace with one top-level README shows it as the home page, unless `supportedExtensions` and `includeGlobs` leave it out or `excludeGlobs` matches it. An extensionless `README` counts when a Markdown extension is supported. Any other home page waits for the tree. A README that `.gitignore` excludes shows only until the tree is complete.
 2. `WikiTreeSource` scans the workspace once for the sidebar and every site tab. The navigation shows "Loading pages…" until the tree is complete.
-3. [`loadWikiTree`](../../src/tree/loadWikiTree.ts) reads front matter sixteen files at a time: the folder of the page being opened, then READMEs, then the rest from the shallowest folder down. It publishes the tree after 50 documents, then each time that number doubles. A page opened between batches has its folder in the next one. Documents and folders never change order between batches, and the navigation keeps the current page, focus, and scroll position.
-4. When the tree is complete, the search index is built. A search made earlier says the index is still being built, then shows its results.
+3. [`loadWikiTree`](../../src/tree/loadWikiTree.ts) reads front matter sixteen files at a time: the folder of the page being opened, then READMEs, then the rest from the shallowest folder down. It publishes the tree after 50 documents, then each time that number doubles. A page opened between batches has its folder in the next one. Documents and folders never change order between batches, and the navigation keeps the current page, focus, and scroll position. The tree of another repository or folder is published once, complete.
+4. When the tree is complete, the search index is built, except for a repository, whose pages are read on its first search. A search made earlier says the index is still being built, then shows its results.
 
-The tree stays loaded after the last tab closes, so opening the site again does not scan. A refresh during a load drops the older load's batches. An open page stays as it is during a refresh, and is rendered again once the new tree is complete. After several refreshes in one load, the page is rendered again once.
+The workspace's tree stays loaded after the last tab closes, so opening the site again does not scan. A refresh during a load drops the older load's batches. An open page stays as it is during a refresh, and is rendered again once the new tree is complete. After several refreshes in one load, the page is rendered again once.
 
 A load that fails shows an error message, and the next request for the tree scans again. A page requested or saved while the tree cannot load shows the reason in its place.
 
-The **Workspace Wiki** output channel records the time taken to send the page a tab opens on, find the documents, load the tree, and read the documents for search.
+The **Workspace Wiki** output channel records the time taken to list another repository or folder, send the page a tab opens on, find the documents, load the tree, and read the documents for search. It also records why opening another repository or folder failed.
 
 Times on a generated monorepo of 50,000 files and 2,000 documents (Apple M5 Pro, VS Code 1.151.1, median of fourteen runs), against scanning and building the tree in a single pass before showing anything:
 
@@ -81,7 +144,7 @@ Times on a generated monorepo of 50,000 files and 2,000 documents (Apple M5 Pro,
 
 A file classified as text that holds a NUL byte in its first 8,000 bytes is shown as binary. Only the first 1 MB of a text file is rendered, with a note saying so.
 
-Images are not read by the host: the page carries `fileSrc`, the image's webview URI, and the webview loads it.
+The workspace's images are not read by the host: the page carries `fileSrc`, the image's webview URI, and the webview loads it.
 
 A document whose first element is an `<h1>` keeps it as the page title. Otherwise the site shows the tree's title.
 
@@ -119,7 +182,7 @@ Headings get GitHub-style ids. Every id handed out on a page is remembered, gene
 
 Typing in the search box suggests pages by title and path from the tree already in the webview. Enter opens the results page, which asks the host to search the text of every page.
 
-[`SearchIndex`](../../src/site/search.ts) reads the documents once the tree is loaded, sixteen at a time, and keeps their plain text until the site refreshes or the last tab closes. It reads whole files, not the first megabyte a page renders, so a term near the end of a large file still matches; a saved document is re-read on its own. [`searchDocs`](../../src/site/searchDocs.ts) requires every term, case-insensitively, in the title, path, or text. Each term scores 20 for a title hit, 20 more for a title that is exactly the term, 5 for a path hit, and 1 per body occurrence up to 10. Results carry plain text and match offsets; the webview builds the highlighting with `textContent` and `<mark>`, so result text is never parsed as HTML.
+[`SearchIndex`](../../src/site/search.ts) reads the documents once the tree is loaded, sixteen at a time, and keeps their plain text until the site refreshes or the last tab closes. It reads whole files, not the first megabyte a page renders, so a term near the end of a large file still matches; a saved document is re-read on its own. The results say how many pages were searched by title and path only, because they could not be read or are past the 300 read for a repository. [`searchDocs`](../../src/site/searchDocs.ts) requires every term, case-insensitively, in the title, path, or text. Each term scores 20 for a title hit, 20 more for a title that is exactly the term, 5 for a path hit, and 1 per body occurrence up to 10. Results carry plain text and match offsets; the webview builds the highlighting with `textContent` and `<mark>`, so result text is never parsed as HTML.
 
 ## Branding and themes
 
@@ -149,18 +212,20 @@ The variables are `--wiki-bg`, `--wiki-fg`, `--wiki-muted`, `--wiki-border`, `--
 
 Page content comes from the workspace and is not trusted, so the webview is treated as untrusted too: every URI it names is checked by the host before the host acts on it.
 
-- The webview's Content Security Policy allows scripts only with a per-load nonce; images from the extension, the workspace, `https:`, and `data:`; styles from the extension and inline (Mermaid writes inline styles into its diagrams); and no `fetch` or other connections.
+- The webview's Content Security Policy allows scripts only with a per-load nonce; images from the extension, the workspace, `https:`, and `data:`; styles from the extension and inline (Mermaid writes inline styles into its diagrams); and no `fetch` or other connections, `<base>` address, or form submission.
 - `localResourceRoots` is the extension's `dist/webview` and `media` folders plus the workspace folders.
+- [Pages from another source](#pages-from-another-source) have a narrower policy and further checks.
 - Markdown and HTML pass through DOMPurify, which removes scripts, event handlers, and `javascript:` URLs; `<style>`, `<form>`, `<iframe>`, `<object>`, `<embed>`, `<base>`, `<meta>`, and `<link>` are removed as well. Every `data-*` attribute a document writes is removed, so a page cannot set the `data-vscode-context` a right-click command acts on or the `data-uri` a click follows.
 - Mermaid runs with `securityLevel: 'strict'`.
 - The host type-checks every webview message with `parseViewMessage` and every right-click context with `parseSiteContext`, both in [`messages.ts`](../../src/site/messages.ts).
 - [`WikiSiteManager`](../../src/site/sitePanel.ts) serves two kinds of page: those in the wiki tree, and those inside a workspace folder that a command or the README lookup opened while the tree was loading, until a refresh has reloaded the tree. A URI the webview names is added to them only when it is already in the part of the tree loaded so far.
 - Links are followed only from a served page, and right-clicks on a page act only on a served page. A link to any other file opens only when the file is inside a workspace folder after `.` and `..` segments resolve.
 - External links open only for `http`, `https`, `mailto`, `tel`, and `ftp`.
+- The page stops a link's click from reaching the window, where VS Code's own handler would open the link again without these checks.
 
 ## Keeping current
 
-- A `workspaceWiki` setting change, a workspace folder being added or removed, or the **Refresh** command calls `WikiSiteManager.refresh`, which reloads the tree, logo, and settings into every tab.
+- A `workspaceWiki` setting change, a workspace folder being added or removed, or the **Refresh** command calls `WikiSiteManager.refresh`, which reloads the tree, logo, and settings into every tab. Open sources reload too: a folder is listed again each time, a repository only on **Refresh**.
 - Saving a document re-reads its search text and re-renders it in any tab showing it.
 - A tab's history and expanded folders are saved with the webview's `setState`, so a tab moved to the background and back returns to the same page. At most 50 routes are saved, always including the current one.
 

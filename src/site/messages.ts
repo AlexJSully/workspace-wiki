@@ -2,7 +2,7 @@
  * Checks what the Wiki Site webview sends the host, and converts what the host sends it.
  */
 import type { TreeNode } from '@types';
-import type { SiteContextData, SiteNode, ViewToHost } from './protocol';
+import { MAX_PAGE_MEDIA, type SiteContextData, type SiteNode, type ViewToHost } from './protocol';
 
 /**
  * Reads the string fields of an untrusted object.
@@ -78,6 +78,15 @@ export function parseViewMessage(raw: unknown): ViewToHost | undefined {
 		}
 		case 'openInNewTab':
 			return uri === undefined ? undefined : { type: 'openInNewTab', uri };
+		case 'loadMedia': {
+			const sources = message.sources;
+			return uri !== undefined &&
+				Array.isArray(sources) &&
+				sources.length <= MAX_PAGE_MEDIA &&
+				sources.every((src) => typeof src === 'string')
+				? { type: 'loadMedia', uri, sources }
+				: undefined;
+		}
 		case 'search': {
 			const query = text('query');
 			return query === undefined ? undefined : { type: 'search', query };
@@ -105,6 +114,7 @@ export function parseSiteContext(raw: unknown): SiteContextData | undefined {
 		uri: text('uri'),
 		href: text('href'),
 		fromUri: text('fromUri'),
+		site: text('site'),
 	};
 }
 

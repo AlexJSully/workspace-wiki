@@ -8,6 +8,7 @@
  * - `customCss=1`: load the fixture user stylesheet
  * - `logo=0`: send no logo
  * - `page`: a workspace-relative path to open on, as "Open in Wiki Site" does
+ * - `source=repository`: pretend the site shows a GitHub repository, under the image policy it gets
  * - `stream=1`: start with no tree, and answer a search only with `searchPending`; the spec sends the rest
  */
 import type { HostToView, SearchResult, SiteRoute, SiteTheme, ViewToHost } from '@site/protocol';
@@ -43,7 +44,15 @@ document.body.classList.add(
 );
 
 const tree = (TREES[params.get('fixture') ?? 'default'] ?? TREES.default)();
-const pageData = pages(location.origin);
+const repository = params.get('source') === 'repository';
+const pageData = pages(location.origin, repository);
+if (repository) {
+	// Added to the page's own policy, so an image must pass both.
+	const policy = document.createElement('meta');
+	policy.httpEquiv = 'Content-Security-Policy';
+	policy.content = 'img-src blob:';
+	document.head.append(policy);
+}
 const ROOT = 'file:///workspace-root';
 const streaming = params.get('stream') === '1';
 
@@ -87,6 +96,9 @@ function search(query: string): SearchResult[] {
 	return searchDocs(docs, query);
 }
 
+/** The image the fake repository holds. */
+const DIAGRAM = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20"/></svg>';
+
 /** Plays the extension host's part for one webview message. */
 function handle(message: ViewToHost): void {
 	switch (message.type) {
@@ -97,10 +109,12 @@ function handle(message: ViewToHost): void {
 			deliver({
 				type: 'init',
 				site: {
-					name: 'Atlas',
+					name: repository ? 'acme/docs@main' : 'Atlas',
 					theme,
 					customCss: params.get('customCss') === '1' ? [`${location.origin}/fixtures/custom.css`] : [],
-					...(params.get('logo') !== '0' && { logoSrc: `${location.origin}/fixtures/logo.svg` }),
+					...(params.get('logo') !== '0' &&
+						!repository && { logoSrc: `${location.origin}/fixtures/logo.svg` }),
+					...(repository && { external: { id: ROOT, repository } }),
 				},
 				tree: streaming ? [] : tree,
 				complete: !streaming,
@@ -124,6 +138,16 @@ function handle(message: ViewToHost): void {
 			}
 			return;
 		}
+		case 'loadMedia':
+			for (const src of message.sources) {
+				const answer = { type: 'media', uri: message.uri, src } as const;
+				deliver(
+					src.endsWith('diagram.svg')
+						? { ...answer, data: new TextEncoder().encode(DIAGRAM), mimeType: 'image/svg+xml' }
+						: { ...answer, error: 'It was not found.' },
+				);
+			}
+			return;
 		case 'search':
 			deliver(
 				streaming

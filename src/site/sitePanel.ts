@@ -1,12 +1,16 @@
+import { openInEditor, openInPreview } from '@controllers';
 import { buildPatterns, readSettings } from '@scanner';
 import { buildTree } from '@tree/buildTree';
+import { readExternalFrontMatter } from '@tree/loadWikiTree';
 import { WikiTreeSource } from '@tree/wikiTreeSource';
 import type { TreeNode, WorkspaceLike } from '@types';
 import { getFileName, isReadmeFile, matchesGlobPattern, resolveSettingPath } from '@utils';
 import * as vscode from 'vscode';
 import { type SiteBranding, findSiteBranding } from './branding';
+import { confirmLink } from './linkWarning';
 import { type LinkTarget, containingFolder, resolveDocLink } from './links';
 import { parseSiteContext, toSiteNode } from './messages';
+import { imageTypeOf } from './pageContent';
 import {
 	EXTERNAL_SCHEMES,
 	SITE_VIEW_TYPE,
@@ -32,6 +36,8 @@ const SIMPLE_BROWSER_COMMAND = 'simpleBrowser.api.open';
 const OPENABLE_SCHEMES = new Set(EXTERNAL_SCHEMES);
 /** Schemes the integrated browser can load. */
 const BROWSABLE_SCHEMES = new Set(['http', 'https']);
+/** Documents of a repository whose text a search covers at most, since each is downloaded for it. */
+const MAX_REPOSITORY_SEARCH = 300;
 
 /** Options for {@link WikiSiteManager.open}. */
 export interface OpenSiteOptions {
@@ -50,6 +56,10 @@ export interface OpenSiteOptions {
  * Every URI the webview can make the host act on, through a message or a right-click command, is
  * checked here: a page must be in the wiki tree, or have been opened by the extension itself while the
  * tree loaded, and any other file must sit inside a workspace folder.
+ *
+ * A manager whose workspace is `external` shows content the user may not know. Its pages load nothing
+ * by themselves, every link out of the wiki is confirmed first, and the workspace's stylesheets and logo
+ * do not apply to it.
  */
 export class WikiSiteManager implements vscode.Disposable {
 	private readonly tabs = new Set<WikiSiteTab>();
@@ -59,6 +69,10 @@ export class WikiSiteManager implements vscode.Disposable {
 	/** The load the newest {@link refresh} started. */
 	private refreshing: Promise<TreeNode[]> | undefined;
 	private logo: vscode.Uri | undefined;
+	/** Whether the search index covers the current tree; a repository's is built for its first search. */
+	private indexed = false;
+	/** Called when the last tab closes. */
+	onEmpty: (() => void) | undefined;
 	private readonly searchIndex: SearchIndex;
 	private readonly sourceListener: vscode.Disposable;
 
@@ -105,11 +119,16 @@ export class WikiSiteManager implements vscode.Disposable {
 			options.viewColumn ?? vscode.ViewColumn.Active,
 			{
 				enableScripts: true,
+				enableForms: false,
 				enableFindWidget: true,
 				localResourceRoots: [
 					vscode.Uri.joinPath(this.extensionUri, 'dist', 'webview'),
-					vscode.Uri.joinPath(this.extensionUri, 'media'),
-					...this.folders.map((folder) => folder.uri),
+					...(this.workspace.external
+						? []
+						: [
+								vscode.Uri.joinPath(this.extensionUri, 'media'),
+								...this.folders.map((folder) => folder.uri),
+							]),
 				],
 			},
 		);
@@ -120,7 +139,7 @@ export class WikiSiteManager implements vscode.Disposable {
 		void this.applyBranding(tab);
 		if (this.source.complete) {
 			if (this.tabs.size === 1) {
-				void this.buildIndex();
+				this.indexTree();
 			}
 		} else {
 			this.getTree().catch((error) => showFailure('load the wiki', error));
@@ -218,7 +237,7 @@ export class WikiSiteManager implements vscode.Disposable {
 
 	/** Whether a search answers at once, rather than after the tree and then the search index are built. */
 	get searchReady(): boolean {
-		return this.source.complete && this.searchIndex.ready;
+		return this.source.complete && this.indexed && this.searchIndex.ready;
 	}
 
 	/**
@@ -229,7 +248,41 @@ export class WikiSiteManager implements vscode.Disposable {
 	 */
 	async search(query: string) {
 		await this.getTree();
+		if (!this.indexed) {
+			void this.buildIndex();
+		}
 		return this.searchIndex.search(query);
+	}
+
+	/**
+	 * Counts the pages {@link search} covers by title and path only.
+	 *
+	 * @returns How many
+	 */
+	countUnread(): Promise<number> {
+		return this.searchIndex.countUnread();
+	}
+
+	/**
+	 * Reads an image shown on a page.
+	 *
+	 * @param src The image's `src` as written
+	 * @param fromUri `uri.toString()` of the page it is on, which must be a wiki page
+	 * @returns The image's bytes and media type
+	 * @throws When it is not an image inside the wiki's folders, or cannot be read
+	 */
+	async readImage(src: string, fromUri: string): Promise<{ data: Uint8Array<ArrayBuffer>; mimeType: string }> {
+		const from = await this.findDoc(fromUri);
+		const target = from && resolveDocLink(src, from.uri, this.source.files, this.folders);
+		const uri = target?.kind === 'doc' ? target.node.uri : target?.kind === 'file' ? target.uri : undefined;
+		if (!uri || !this.workspaceFolderOf(uri)) {
+			throw new Error('It is not part of this wiki, so it is never loaded.');
+		}
+		const mimeType = imageTypeOf(uri.path);
+		if (!mimeType) {
+			throw new Error('It is not an image that can be shown.');
+		}
+		return { data: new Uint8Array(await this.workspace.fs.readFile(uri)), mimeType };
 	}
 
 	/**
@@ -255,7 +308,7 @@ export class WikiSiteManager implements vscode.Disposable {
 		if (target?.kind === 'doc') {
 			return target.node.uri;
 		}
-		return target?.kind === 'file' ? target.uri : undefined;
+		return target?.kind === 'file' && this.workspaceFolderOf(target.uri) ? target.uri : undefined;
 	}
 
 	/**
@@ -282,11 +335,36 @@ export class WikiSiteManager implements vscode.Disposable {
 				return;
 			case 'file':
 				// The reader may have moved on or closed the tab while the tree loaded, and a file takes the focus.
-				if (tab.currentUri === fromUri) {
+				if (tab.currentUri !== fromUri) {
+					return;
+				}
+				if (this.workspace.external?.repository) {
+					await this.openExternal(target.uri.toString(), newTab);
+				} else if (await this.confirmFile(target.uri)) {
 					await vscode.commands.executeCommand('vscode.open', target.uri);
 				}
 				return;
 		}
+	}
+
+	/**
+	 * Opens the file behind a page, or another file a page links to: in VS Code, or on github.com for a
+	 * repository, which has no file here to open.
+	 *
+	 * @param uri The file
+	 * @param mode Whether to open it for reading or editing
+	 */
+	async openOriginal(uri: vscode.Uri, mode: 'preview' | 'editor'): Promise<void> {
+		if (this.workspace.external?.repository) {
+			await this.openExternal(uri.toString(), false);
+		} else if (await this.confirmFile(uri)) {
+			(mode === 'editor' ? openInEditor : openInPreview)(uri);
+		}
+	}
+
+	/** Asks before a file of an external wiki opens outside the site; the workspace's own open at once. */
+	private async confirmFile(uri: vscode.Uri): Promise<boolean> {
+		return !this.workspace.external || confirmLink(uri.toString());
 	}
 
 	/**
@@ -296,18 +374,24 @@ export class WikiSiteManager implements vscode.Disposable {
 	 * links, which is normally the default browser. With `integrated` it opens in a new tab of VS Code's
 	 * integrated browser, else the Simple Browser where that is all there is, else the default browser.
 	 * Only web pages can open inside VS Code, so `mailto:` and the like always go to `env.openExternal`.
+	 * From an external wiki the reader is asked first, and what opens is the address they were shown.
 	 *
 	 * @param url The link
 	 * @param integrated Whether to open inside VS Code
 	 */
 	async openExternal(url: string, integrated: boolean): Promise<void> {
+		const { external } = this.workspace;
+		if (external && !URL.canParse(url)) {
+			return;
+		}
+		const address = external ? new URL(url).href : url;
 		let uri: vscode.Uri;
 		try {
-			uri = vscode.Uri.parse(url, true);
+			uri = vscode.Uri.parse(address, true);
 		} catch {
 			return;
 		}
-		if (!OPENABLE_SCHEMES.has(uri.scheme)) {
+		if (!OPENABLE_SCHEMES.has(uri.scheme) || (external && !(await confirmLink(address)))) {
 			return;
 		}
 
@@ -336,10 +420,11 @@ export class WikiSiteManager implements vscode.Disposable {
 	 * @returns The site name, theme, custom stylesheets, and the logo once it is found
 	 */
 	siteInfo(webview: vscode.Webview): SiteInfo {
+		const { external } = this.workspace;
 		const config = this.workspace.getConfiguration?.('workspaceWiki');
 		const theme = config?.get('site.theme');
 		const customCss = config?.get('site.customCss');
-		const root = this.folders[0]?.uri;
+		const root = external ? undefined : this.folders[0]?.uri;
 
 		const stylesheets = root && Array.isArray(customCss) ? customCss : [];
 		return {
@@ -350,15 +435,21 @@ export class WikiSiteManager implements vscode.Disposable {
 				.filter((uri): uri is vscode.Uri => uri !== undefined)
 				.map((uri) => webview.asWebviewUri(uri).toString()),
 			logoSrc: this.logo ? webview.asWebviewUri(this.logo).toString() : undefined,
+			...(external && {
+				external: { id: this.folders[0].uri.toString(), repository: external.repository },
+			}),
 		};
 	}
 
 	/**
-	 * The name shown in the header: the workspace's own name, else its first folder's.
+	 * The name shown in the header: the workspace's own name, else its first folder's, or the external source's.
 	 *
 	 * @returns The site name
 	 */
 	siteName(): string {
+		if (this.workspace.external) {
+			return this.workspace.external.name;
+		}
 		const folder = this.folders[0] ? getFileName(this.folders[0].uri.path) : '';
 		return vscode.workspace.name || folder || 'Workspace Wiki';
 	}
@@ -406,6 +497,10 @@ export class WikiSiteManager implements vscode.Disposable {
 			await this.getTree();
 			target = resolveDocLink(href, from.uri, this.source.files, this.folders);
 		}
+		if (this.workspace.external?.repository) {
+			// Its other files are pages of github.com, opened like any external link.
+			return target;
+		}
 		return target.kind === 'file' && !this.workspaceFolderOf(target.uri) ? undefined : target;
 	}
 
@@ -415,6 +510,7 @@ export class WikiSiteManager implements vscode.Disposable {
 		tab.currentUri = undefined;
 		if (this.tabs.size === 0) {
 			void this.searchIndex.setFiles([]);
+			this.onEmpty?.();
 		}
 	}
 
@@ -464,7 +560,8 @@ export class WikiSiteManager implements vscode.Disposable {
 			return undefined;
 		}
 		const acronyms = this.workspace.getConfiguration?.('workspaceWiki').get('acronymCasing') || [];
-		const [node] = await buildTree([uri], undefined, acronyms);
+		const known = await readExternalFrontMatter(this.workspace, [uri]);
+		const [node] = await buildTree([uri], undefined, acronyms, [uri], known);
 		return { ...node, path: this.workspace.asRelativePath(uri, false) };
 	}
 
@@ -477,18 +574,32 @@ export class WikiSiteManager implements vscode.Disposable {
 			tab.post({ type: 'tree', ...state });
 		}
 		if (state.complete) {
-			void this.buildIndex();
+			this.indexTree();
 		}
 	}
 
+	/** Reads the current tree's documents for search, or for a repository, waits for one to need them. */
+	private indexTree(): void {
+		if (this.workspace.external?.repository) {
+			this.indexed = false;
+			void this.searchIndex.setFiles([]);
+			return;
+		}
+		void this.buildIndex();
+	}
+
 	private async buildIndex(): Promise<void> {
+		this.indexed = true;
 		const started = performance.now();
 		const files = [...this.source.files.values()];
-		await this.searchIndex.setFiles(files);
+		await this.searchIndex.setFiles(files, this.workspace.external?.repository ? MAX_REPOSITORY_SEARCH : undefined);
 		this.log?.(`Read ${files.length} documents for search in ${Math.round(performance.now() - started)} ms.`);
 	}
 
 	private getBranding(): Promise<SiteBranding> {
+		if (this.workspace.external) {
+			this.branding ??= Promise.resolve({});
+		}
 		if (!this.branding) {
 			const configured = this.workspace.getConfiguration?.('workspaceWiki').get('site.logo');
 			this.branding = findSiteBranding(this.workspace, typeof configured === 'string' ? configured : '').catch(

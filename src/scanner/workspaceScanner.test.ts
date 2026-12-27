@@ -370,6 +370,32 @@ describe('workspaceScanner', () => {
 				expect(result).toEqual(['/workspace-root/keep.md']);
 			});
 
+			test.each([
+				{ kind: 'a repository, whose files are all committed', repository: true, expected: ['secret.md'] },
+				{ kind: 'a folder', repository: false, expected: [] },
+			])(
+				'should apply the .gitignore of $kind to $expected.length fewer files',
+				async ({ repository, expected }) => {
+					const gitignoreUri = createMockUri('/workspace-root/.gitignore');
+					const workspace = createMockWorkspace(
+						{},
+						{
+							contents: { [gitignoreUri.toString()]: 'secret.md' },
+							files: (pattern) =>
+								pattern === '**/.gitignore'
+									? [gitignoreUri]
+									: pattern === '**/*.md'
+										? [createMockUri('/workspace-root/secret.md')]
+										: [],
+						},
+					);
+
+					const found = await scanWorkspaceDocs({ ...workspace, external: { name: 'docs', repository } });
+
+					expect(found.map((uri) => uri.path)).toEqual(expected.map((name) => `/workspace-root/${name}`));
+				},
+			);
+
 			it('should keep ignored files when showIgnoredFiles is true', async () => {
 				const result = await scanWithGitignore(
 					'secret.md\n',

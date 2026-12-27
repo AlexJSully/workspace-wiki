@@ -1,0 +1,140 @@
+import type { ExternalSourceInfo, WorkspaceLike } from '@types';
+import { expandBraces, matchesGlobPattern } from '@utils';
+import * as vscode from 'vscode';
+
+/** Bytes read of one file at most. */
+export const MAX_FILE_BYTES = 10 * 1024 * 1024;
+
+/** The files a source holds. */
+export interface Listing {
+	/** Each file's size in bytes where the source gives one, by its path from the source's root. */
+	files: ReadonlyMap<string, number | undefined>;
+	/** What the listing leaves out, for the user, when it is not everything. */
+	notice?: string;
+}
+
+/** How a source is followed while it is opened. */
+export interface OpenProgress {
+	/** Aborted when the user cancels. */
+	signal?: AbortSignal;
+	/** Receives what is being done, for the user. */
+	report?: (message: string) => void;
+}
+
+/** A repository or folder the site can show. */
+export interface ExternalSource extends ExternalSourceInfo {
+	/** The root every file's URI is under. */
+	root: vscode.Uri;
+	/** Lists the files again. */
+	list(): Promise<Listing>;
+	/** Reads a listed file, by its path from the root. */
+	read(path: string): Promise<Uint8Array>;
+}
+
+/** The workspace API over an {@link ExternalSource}. */
+export interface ListedWorkspace extends WorkspaceLike {
+	/** The source this is the workspace API of. */
+	external: ExternalSource;
+	/** Forgets the listing, so the next search or read lists the source again. */
+	relist(): void;
+}
+
+/**
+ * Reads a glob the way `findFiles` does: from the root, unless it starts with `**\/`.
+ *
+ * @param glob The glob, or none
+ * @returns Whether a path from the root matches; nothing matches when there is no glob
+ */
+function globMatcher(glob: vscode.GlobPattern | null | undefined): (path: string) => boolean {
+	const patterns = expandBraces((typeof glob === 'string' ? glob : glob?.pattern) ?? '').filter(Boolean);
+	const anywhere = patterns.filter((pattern) => pattern.startsWith('**/'));
+	const fromRoot = patterns
+		.filter((pattern) => !pattern.startsWith('**/'))
+		.map((pattern) => `/${pattern.replace(/^\//, '')}`);
+	return (path) => matchesGlobPattern(`/${path}`, anywhere) || matchesGlobPattern(path, fromRoot);
+}
+
+/**
+ * Creates the error a missing file gives, with the code the file system API uses for it.
+ *
+ * @param uri The file
+ * @returns The error
+ */
+function notFound(uri: vscode.Uri): Error {
+	return Object.assign(new Error(`${uri.path} is not among the files that can be shown.`), { code: 'FileNotFound' });
+}
+
+/**
+ * Presents a source's listing as a workspace, so the scanner, the tree, and the site read it like any
+ * other. Only listed files can be read, whatever a page asks for.
+ *
+ * @param source The source
+ * @param listing Its files, already listed
+ * @returns The workspace
+ */
+export function createListedWorkspace(source: ExternalSource, listing: Listing): ListedWorkspace {
+	const { root } = source;
+	const base = `${root.path.replace(/\/$/, '')}/`;
+	let current: Promise<Listing> | undefined = Promise.resolve(listing);
+
+	const files = async () => {
+		if (!current) {
+			const listed = source.list();
+			current = listed;
+			listed.catch(() => {
+				// The caller below receives the failure; this only lets the next one try again.
+				if (current === listed) {
+					current = undefined;
+				}
+			});
+		}
+		return (await current).files;
+	};
+	const pathOf = (uri: vscode.Uri) =>
+		uri.scheme === root.scheme && uri.authority === root.authority && uri.path.startsWith(base)
+			? uri.path.slice(base.length)
+			: undefined;
+
+	return {
+		external: source,
+		relist: () => {
+			current = undefined;
+		},
+		workspaceFolders: [{ uri: root }],
+		getConfiguration: (section) => vscode.workspace.getConfiguration(section),
+		findFiles: async (include, exclude) => {
+			const included = globMatcher(include);
+			const excluded = globMatcher(exclude);
+			const found = [...(await files()).keys()].filter((path) => included(path) && !excluded(path));
+			return found.map((path) => vscode.Uri.joinPath(root, path));
+		},
+		asRelativePath: (target) => {
+			const uri = typeof target === 'string' ? root.with({ path: target }) : target;
+			return pathOf(uri) ?? uri.path;
+		},
+		fs: {
+			readFile: async (uri) => {
+				const path = pathOf(uri);
+				const listed = await files();
+				if (path === undefined || !listed.has(path)) {
+					throw notFound(uri);
+				}
+				if ((listed.get(path) ?? 0) > MAX_FILE_BYTES) {
+					throw new Error('It is larger than the 10 MB that is read.');
+				}
+				return source.read(path);
+			},
+			readDirectory: async (uri) => {
+				const folder = uri.toString() === root.toString() ? '' : `${pathOf(uri)}/`;
+				const entries = new Map<string, vscode.FileType>();
+				for (const path of (await files()).keys()) {
+					if (path.startsWith(folder)) {
+						const [name, ...below] = path.slice(folder.length).split('/');
+						entries.set(name, below.length > 0 ? vscode.FileType.Directory : vscode.FileType.File);
+					}
+				}
+				return [...entries];
+			},
+		},
+	};
+}

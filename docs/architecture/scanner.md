@@ -45,6 +45,8 @@ The index reproduces git's behaviour in four respects:
 
 Discovery searches each folder with a `RelativePattern` and additionally reads `<folder>/.gitignore` directly. The direct read means a host whose `findFiles` does not surface dotfiles degrades to root-level rules rather than silently applying none. A `.gitignore` inside a directory matched by `excludeGlobs` is not discovered, matching git, which would not descend there either.
 
+No index is built for a GitHub repository opened with [another source](./wiki-site.md#other-repositories-and-folders): its listing holds committed files, which `.gitignore` does not affect.
+
 ## Depth Calculation
 
 The scanner calculates file depth for the `maxSearchDepth` feature with `workspace.asRelativePath(uri, false)`, then counts the path segments in the result. Depth is measured from the workspace folder that contains the file, so each root of a multi-root workspace is judged on its own terms.

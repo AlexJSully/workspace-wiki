@@ -67,15 +67,16 @@ The specs run against a standalone harness, not VS Code. [`src/site/webview/harn
 
 The harness reads URL parameters:
 
-| Parameter   | Values                               | Effect                                            |
-| ----------- | ------------------------------------ | ------------------------------------------------- |
-| `fixture`   | `default`, `noReadme`, `empty`       | Which tree the fake host serves                   |
-| `theme`     | `vscode`, `paper`, `slate`, `lagoon` | The `workspaceWiki.site.theme` value              |
-| `vscode`    | `light`, `dark`, `hc`                | The VS Code theme kind the page pretends to have  |
-| `customCss` | `1`                                  | Loads a fixture user stylesheet                   |
-| `logo`      | `0`                                  | Sends no logo                                     |
-| `page`      | A workspace-relative path            | Opens on that page, as **Open in Wiki Site** does |
-| `stream`    | `1`                                  | No tree; a search gets only `searchPending`       |
+| Parameter   | Values                               | Effect                                              |
+| ----------- | ------------------------------------ | --------------------------------------------------- |
+| `fixture`   | `default`, `noReadme`, `empty`       | Which tree the fake host serves                     |
+| `theme`     | `vscode`, `paper`, `slate`, `lagoon` | The `workspaceWiki.site.theme` value                |
+| `vscode`    | `light`, `dark`, `hc`                | The VS Code theme kind the page pretends to have    |
+| `customCss` | `1`                                  | Loads a fixture user stylesheet                     |
+| `logo`      | `0`                                  | Sends no logo                                       |
+| `page`      | A workspace-relative path            | Opens on that page, as **Open in Wiki Site** does   |
+| `stream`    | `1`                                  | No tree; a search gets only `searchPending`         |
+| `source`    | `repository`                         | Shows a repository, under its stricter image policy |
 
 Specs drive it through four commands: `cy.openSite(params)`, `cy.hostSends(message)` to play a host message, `cy.hostReceived(type)` to read what the webview posted (it retries with the assertions chained after it), and `cy.a11yCheck()` to run axe. `byTestId(id)` builds a `[data-testid]` selector.
 
@@ -86,6 +87,7 @@ Specs drive it through four commands: `cy.openSite(params)`, `cy.hostSends(messa
 | [`links.cy.ts`](../../cypress/e2e/links.cy.ts)                     | Left, middle, Ctrl and double clicks, anchors, open buttons, right-click menu context |
 | [`search.cy.ts`](../../cypress/e2e/search.cy.ts)                   | Suggestions, results, highlighting, shortcuts                                         |
 | [`streaming.cy.ts`](../../cypress/e2e/streaming.cy.ts)             | Page before the tree, growing navigation, focus and scroll, early search              |
+| [`repository.cy.ts`](../../cypress/e2e/repository.cy.ts)           | A repository's tree and titles, media held until a click, links left to the host      |
 | [`branding-themes.cy.ts`](../../cypress/e2e/branding-themes.cy.ts) | Logo, name, the four themes, high contrast, custom stylesheets                        |
 | [`accessibility.cy.ts`](../../cypress/e2e/accessibility.cy.ts)     | axe on pages in every theme, search results, and the landing page                     |
 
@@ -110,6 +112,10 @@ available via the root `tsconfig.json` `types` entry, so tests can use
 
 - [`src/scanner/workspaceScanner.test.ts`](../../src/scanner/workspaceScanner.test.ts): Tests for workspace file scanning and filtering
 - [`src/scanner/gitignore.test.ts`](../../src/scanner/gitignore.test.ts): Tests for `.gitignore` negation, parent exclusion, anchoring, nested overrides, multi-root isolation, and virtual file system schemes
+
+**External Source Tests:**
+
+- `src/sources/*.test.ts`: Repository addresses, the GitHub requests, listings, and the command. [`src/test/github.ts`](../../src/test/github.ts) stands in for GitHub, so no test uses the network
 
 **Extension Tests:**
 

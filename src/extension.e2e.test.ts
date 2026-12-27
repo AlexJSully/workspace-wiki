@@ -4,10 +4,15 @@
  */
 import { scanWorkspaceDocs } from '@scanner';
 import { WikiSiteManager } from '@site/sitePanel';
+import { openFolder } from '@sources/folderSource';
+import { openRepository } from '@sources/githubSource';
+import { type ExternalSource, type Listing, createListedWorkspace } from '@sources/listedWorkspace';
 import { WikiTreeSource } from '@tree/wikiTreeSource';
 import type { WorkspaceLike } from '@types';
 import * as assert from 'node:assert';
+import * as os from 'node:os';
 import * as vscode from 'vscode';
+import { createFakeGithub } from './test/github';
 
 /**
  * Polls a value until it satisfies a condition.
@@ -499,6 +504,66 @@ describe('Wiki Site E2E', () => {
 		} finally {
 			release();
 			manager.dispose();
+		}
+	});
+
+	/**
+	 * Opens the site for a source other than the workspace.
+	 *
+	 * @param opened The source and its files
+	 * @returns The manager, for the test to dispose
+	 */
+	function openExternal(opened: { source: ExternalSource; listing: Listing }): WikiSiteManager {
+		const extension = vscode.extensions.getExtension('alexjsully.workspace-wiki');
+		assert.ok(extension, 'Expected the extension to be installed');
+		const manager = new WikiSiteManager(
+			extension.extensionUri,
+			createListedWorkspace(opened.source, opened.listing),
+		);
+		manager.open();
+		return manager;
+	}
+
+	it('shows a public repository from GitHub’s answers alone', async () => {
+		const github = createFakeGithub({ files: { 'README.md': '# Home', 'docs/guide.md': '# Guide' } });
+		const realFetch = globalThis.fetch;
+		globalThis.fetch = github.fetch;
+		let manager: WikiSiteManager | undefined;
+		try {
+			manager = openExternal(await openRepository({ owner: 'acme', name: 'docs' }));
+
+			// The webview names its tab after a page once it has rendered it.
+			await waitFor(siteTabs, ([tab]) => tab?.label === 'README · acme/docs@main');
+			assert.deepStrictEqual(
+				github.requests.map(({ address }) => address),
+				[
+					'https://api.github.com/repos/acme/docs',
+					'https://api.github.com/repos/acme/docs/git/trees/HEAD?recursive=1',
+					'https://raw.githubusercontent.com/acme/docs/main/README.md',
+				],
+				'Only the page shown should be read',
+			);
+		} finally {
+			manager?.dispose();
+			globalThis.fetch = realFetch;
+		}
+	});
+
+	it('shows a folder outside the workspace', async () => {
+		const folder = vscode.Uri.joinPath(vscode.Uri.file(os.tmpdir()), `workspace-wiki-${Date.now()}`);
+		await vscode.workspace.fs.writeFile(
+			vscode.Uri.joinPath(folder, 'README.md'),
+			new TextEncoder().encode('---\ntitle: Elsewhere\n---\n'),
+		);
+		let manager: WikiSiteManager | undefined;
+		try {
+			assert.strictEqual(vscode.workspace.getWorkspaceFolder(folder), undefined);
+			manager = openExternal(await openFolder(folder));
+
+			await waitFor(siteTabs, ([tab]) => tab?.label.startsWith('Elsewhere · workspace-wiki-') ?? false);
+		} finally {
+			manager?.dispose();
+			await vscode.workspace.fs.delete(folder, { recursive: true });
 		}
 	});
 

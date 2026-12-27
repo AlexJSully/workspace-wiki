@@ -4,6 +4,7 @@
  */
 import type { HostToView } from '@site/protocol';
 import { WikiSiteManager } from '@site/sitePanel';
+import { createListedWorkspace } from '../sources/listedWorkspace';
 import { type MockWorkspaceConfig, createMockUri, createMockWorkspace } from './mocks';
 
 /** `uri.toString()` of the mock workspace's README. */
@@ -65,4 +66,33 @@ export function panelAt(index = 0): any {
  */
 export function sent<T extends HostToView['type']>(panel: any, type: T): Extract<HostToView, { type: T }>[] {
 	return panel.posted.filter((message: HostToView) => message.type === type);
+}
+
+/** Files of the external source {@link createExternalManager} shows. */
+const EXTERNAL_FILES: Record<string, string> = {
+	'README.md': '# Home',
+	'docs/guide.md': '# Guide\n\nThe scanner finds documents.',
+	'docs/logo.png': 'png bytes',
+	'docs/script.js': 'alert(1)',
+};
+
+/** Root of the repository, and of the folder, {@link createExternalManager} shows. */
+export const REPOSITORY_ROOT = 'https://github.com/acme/docs/blob/main';
+export const FOLDER_ROOT = 'file:///elsewhere/docs-folder';
+
+/**
+ * Builds a site manager over a repository or folder other than the workspace, held in memory.
+ *
+ * @param repository Whether it is a GitHub repository rather than a folder
+ * @param extraFiles Files added to {@link EXTERNAL_FILES}
+ * @returns The manager, the root URI, the workspace, and the source's `read`, which records each file read
+ */
+export function createExternalManager(repository: boolean, extraFiles: Record<string, string> = {}) {
+	const files = { ...EXTERNAL_FILES, ...extraFiles };
+	const root = createMockUri(repository ? REPOSITORY_ROOT : FOLDER_ROOT);
+	const listing = { files: new Map(Object.keys(files).map((path) => [path, undefined])) };
+	const read = jest.fn(async (path: string) => new Uint8Array(new TextEncoder().encode(files[path])));
+	const name = repository ? 'acme/docs@main' : 'docs-folder';
+	const workspace = createListedWorkspace({ name, repository, root, list: async () => listing, read }, listing);
+	return { manager: new WikiSiteManager(EXTENSION, workspace), root: root.toString(), workspace, read };
 }

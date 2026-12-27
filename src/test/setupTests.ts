@@ -86,6 +86,18 @@ jest.mock(
 							throw error;
 						}
 					}),
+					readDirectory: jest.fn(async (uri: any) =>
+						nodeFs
+							.readdirSync(uri.fsPath, { withFileTypes: true })
+							.map((entry: any) => [
+								entry.name,
+								entry.isSymbolicLink() ? 64 : entry.isDirectory() ? 2 : 1,
+							]),
+					),
+					stat: jest.fn(async (uri: any) => {
+						const stats = nodeFs.lstatSync(uri.fsPath);
+						return { type: stats.isSymbolicLink() ? 64 : stats.isDirectory() ? 2 : 1, size: stats.size };
+					}),
 				},
 				// No settings defaults here: they would duplicate package.json and mask the production
 				// fallbacks under test. Callers get whatever default they pass to `get`.
@@ -108,6 +120,7 @@ jest.mock(
 				clipboard: { writeText: jest.fn(async () => undefined) },
 			},
 			ViewColumn: { Active: -1, Beside: -2, One: 1, Two: 2 },
+			ProgressLocation: { Notification: 15 },
 			FileType: { Unknown: 0, File: 1, Directory: 2, SymbolicLink: 64 },
 			// Starts empty so a test that reads a contribution has to install the extension it expects,
 			// rather than inheriting one and passing for the wrong reason. `setMockExtensions` sets it.
@@ -117,6 +130,17 @@ jest.mock(
 			window: {
 				createOutputChannel: jest.fn(() => ({ info: jest.fn(), dispose: jest.fn() })),
 				showErrorMessage: jest.fn(),
+				showInformationMessage: jest.fn(async () => undefined),
+				showWarningMessage: jest.fn(async () => undefined),
+				showQuickPick: jest.fn(async () => undefined),
+				showInputBox: jest.fn(async () => undefined),
+				showOpenDialog: jest.fn(async () => undefined),
+				withProgress: jest.fn(async (_options: unknown, task: (progress: unknown, token: unknown) => unknown) =>
+					task(
+						{ report: jest.fn() },
+						{ onCancellationRequested: jest.fn().mockReturnValue({ dispose: jest.fn() }) },
+					),
+				),
 				registerTreeDataProvider: jest.fn(),
 				createWebviewPanel: jest.fn(createMockWebviewPanel),
 				createTreeView: jest.fn().mockReturnValue({

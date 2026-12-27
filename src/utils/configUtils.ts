@@ -39,6 +39,15 @@ export function getIncludeGlobs(config: vscode.WorkspaceConfiguration = getWorks
 }
 
 /**
+ * Reports whether the Wiki Site may open repositories and folders other than the workspace.
+ *
+ * @returns The `site.openOtherSources` setting, on by default; anything but `true` counts as off
+ */
+export function canOpenOtherSources(): boolean {
+	return getWorkspaceWikiConfig().get<unknown>('site.openOtherSources', true) === true;
+}
+
+/**
  * Gets exclude patterns from configuration
  *
  * @returns The configured `excludeGlobs`, or a built-in fallback list of common build and output directories

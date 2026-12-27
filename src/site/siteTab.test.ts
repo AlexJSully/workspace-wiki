@@ -1,6 +1,15 @@
 import type { HostToView } from '@site/protocol';
 import { createMockUri, holdSearches, setMockExtensions } from '../test/mocks';
-import { GUIDE, README, createSiteManager, panelAt, sent, settle } from '../test/site';
+import {
+	GUIDE,
+	README,
+	REPOSITORY_ROOT,
+	createExternalManager,
+	createSiteManager,
+	panelAt,
+	sent,
+	settle,
+} from '../test/site';
 
 const vscode = require('vscode');
 
@@ -22,6 +31,7 @@ describe('WikiSiteTab page', () => {
 		expect(html).toContain('img-src vscode-webview://test https: data:;');
 		expect(html).not.toContain('connect-src');
 		expect(html).not.toContain('blob:');
+		expect(html).toContain("base-uri 'none'; form-action 'none'");
 		const scripts = html.match(/<script[^>]*>/g) ?? [];
 		expect(scripts).toEqual([expect.stringContaining(`nonce="${nonce}"`)]);
 		expect(html).toContain('/extension/dist/webview/site.js');
@@ -352,5 +362,81 @@ describe('WikiSiteTab.reveal', () => {
 
 		expect(sent(panelAt(), 'goto')).toEqual([]);
 		expect(sent(panelAt(), 'init')[0].route).toEqual({ kind: 'page', uri: GUIDE });
+	});
+});
+
+describe('WikiSiteTab over an external source', () => {
+	const PAGE = `${REPOSITORY_ROOT}/docs/guide.md`;
+	const HOME = `${REPOSITORY_ROOT}/README.md`;
+
+	/** Opens a repository's site and shows a page in it. */
+	async function showPage(uri: string) {
+		const site = createExternalManager(true);
+		site.manager.open();
+		panelAt().receive({ type: 'ready' });
+		panelAt().receive({ type: 'navigate', uri });
+		await settle();
+		return site;
+	}
+
+	it('allows no image but one the site made from bytes the host sent', () => {
+		createExternalManager(true).manager.open();
+
+		const html: string = panelAt().webview.html;
+		expect(html).toContain('; img-src blob:;');
+		expect(html).toContain("base-uri 'none'; form-action 'none'");
+	});
+
+	it('gives a page no address its webview could load from', async () => {
+		await showPage(PAGE);
+
+		expect(sent(panelAt(), 'page')[0].page).toMatchObject({ external: true, resourceBase: '', rootBase: '' });
+	});
+
+	it('reads no image until asked, then sends each with its type, or why it has none', async () => {
+		const { read } = await showPage(PAGE);
+		expect(read.mock.calls).toEqual([['docs/guide.md']]);
+		expect(sent(panelAt(), 'media')).toEqual([]);
+
+		panelAt().receive({ type: 'loadMedia', uri: PAGE, sources: ['logo.png', 'https://example.com/a.png'] });
+		await settle();
+
+		const answers = sent(panelAt(), 'media');
+		expect(answers).toHaveLength(2);
+		expect(answers).toContainEqual({
+			type: 'media',
+			uri: PAGE,
+			src: 'logo.png',
+			mimeType: 'image/png',
+			data: new Uint8Array(new TextEncoder().encode('png bytes')),
+		});
+		expect(answers).toContainEqual({
+			type: 'media',
+			uri: PAGE,
+			src: 'https://example.com/a.png',
+			error: 'It is not part of this wiki, so it is never loaded.',
+		});
+	});
+
+	it('refuses images asked for on a page it is not showing', async () => {
+		const { read } = await showPage(HOME);
+
+		panelAt().receive({ type: 'loadMedia', uri: PAGE, sources: ['logo.png'] });
+		await settle();
+
+		expect(sent(panelAt(), 'media')).toEqual([]);
+		expect(read.mock.calls).toEqual([['README.md']]);
+	});
+
+	it('sends no image bytes for the workspace’s own pages, which load their images themselves', async () => {
+		const { manager } = createSiteManager();
+		manager.open();
+		panelAt().receive({ type: 'navigate', uri: GUIDE });
+		await settle();
+
+		panelAt().receive({ type: 'loadMedia', uri: GUIDE, sources: ['logo.png'] });
+		await settle();
+
+		expect(sent(panelAt(), 'media')).toEqual([]);
 	});
 });

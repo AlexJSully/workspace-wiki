@@ -6,8 +6,18 @@ import type * as vscode from 'vscode';
 const MARKDOWN_EXTENSIONS = new Set(['md', 'markdown', 'mdx', 'qmd', 'rmd']);
 /** Extensions rendered as sanitized HTML. */
 const HTML_EXTENSIONS = new Set(['html', 'htm', 'xhtml']);
-/** Extensions a webview can show in an `<img>`. */
-const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'bmp', 'ico', 'avif']);
+/** Media types of the extensions a webview can show in an `<img>`. */
+const IMAGE_TYPES = new Map([
+	['png', 'image/png'],
+	['jpg', 'image/jpeg'],
+	['jpeg', 'image/jpeg'],
+	['gif', 'image/gif'],
+	['svg', 'image/svg+xml'],
+	['webp', 'image/webp'],
+	['bmp', 'image/bmp'],
+	['ico', 'image/x-icon'],
+	['avif', 'image/avif'],
+]);
 /**
  * Extensions known to be binary, so they are never read. Anything else is read and sniffed, which
  * catches the binaries this list does not name.
@@ -86,13 +96,23 @@ export function classifyFile(fileName: string): PageKind {
 	if (HTML_EXTENSIONS.has(extension)) {
 		return 'html';
 	}
-	if (IMAGE_EXTENSIONS.has(extension)) {
+	if (IMAGE_TYPES.has(extension)) {
 		return 'image';
 	}
 	if (BINARY_EXTENSIONS.has(extension)) {
 		return 'binary';
 	}
 	return 'code';
+}
+
+/**
+ * Finds the media type of an image from its name.
+ *
+ * @param fileName The file name or path
+ * @returns The media type, or undefined when the file is not an image a page can show
+ */
+export function imageTypeOf(fileName: string): string | undefined {
+	return IMAGE_TYPES.get(getFileExtension(fileName));
 }
 
 /**

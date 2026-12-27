@@ -647,6 +647,33 @@ body {
 	font-size: 0.88rem;
 }
 
+.media-warning {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 1rem;
+	margin-bottom: 1.25rem;
+	border-left: 3px solid var(--wiki-accent);
+}
+
+.media-warning p {
+	margin: 0;
+}
+
+.media-warning .button {
+	flex-shrink: 0;
+}
+
+.media-placeholder {
+	display: inline-block;
+	padding: 0.1rem 0.5rem;
+	border: 1px dashed var(--wiki-border);
+	border-radius: 0.3rem;
+	background: var(--wiki-bg);
+	color: var(--wiki-muted);
+	font-size: 0.85em;
+}
+
 .loading {
 	max-width: var(--wiki-content-width);
 	margin: 0 auto;
@@ -792,10 +819,18 @@ body {
 	height: 0.7em;
 	margin-left: 0.2em;
 	background: currentColor;
-	-webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 2.5h5v5M9.5 2.5l-7 7'/%3E%3C/svg%3E")
-		center / contain no-repeat;
-	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 2.5h5v5M9.5 2.5l-7 7'/%3E%3C/svg%3E")
-		center / contain no-repeat;
+	/* An arrow drawn as a shape, since an external source's pages may load no image, not even a mask. */
+	clip-path: polygon(
+		37.5% 14.6%,
+		85.4% 14.6%,
+		85.4% 62.5%,
+		72.9% 62.5%,
+		72.9% 35.9%,
+		25.25% 83.6%,
+		16.4% 74.75%,
+		64.1% 27.1%,
+		37.5% 27.1%
+	);
 	opacity: 0.7;
 }
 

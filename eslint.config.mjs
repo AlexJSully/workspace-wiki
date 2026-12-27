@@ -25,7 +25,12 @@ const DOM_GLOBALS = [
 	'MutationObserver',
 	'IntersectionObserver',
 	'customElements',
-];
+].map((name) => ({ name, message: 'Not defined in the extension host. Only the webview has a DOM.' }));
+
+/** Ways to reach the network, which only `src/sources/githubRequest.ts` may use. */
+const NETWORK = ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'WebTransport', 'sendBeacon'];
+const NETWORK_MESSAGE = 'Only src/sources/githubRequest.ts may use the network.';
+const NETWORK_GLOBALS = NETWORK.map((name) => ({ name, message: NETWORK_MESSAGE }));
 
 export default [
 	{
@@ -66,7 +71,19 @@ export default [
 		files: ['src/**/*.ts'],
 		ignores: ['src/**/*.test.ts', 'src/test/**/*.ts'],
 		rules: {
-			'no-restricted-globals': ['error', ...NODE_GLOBALS],
+			'no-restricted-globals': ['error', ...NODE_GLOBALS, ...NETWORK_GLOBALS],
+			// The same names read as a property, as in `globalThis.fetch`, `self['fetch']`, or `const { fetch } = globalThis`.
+			'no-restricted-syntax': [
+				'error',
+				...[
+					'MemberExpression[property.name',
+					'MemberExpression[property.value',
+					'ObjectPattern > Property[key.name',
+				].map((selector) => ({
+					selector: `${selector}=/^(${NETWORK.join('|')})$/]`,
+					message: NETWORK_MESSAGE,
+				})),
+			],
 		},
 	},
 	{
@@ -75,14 +92,13 @@ export default [
 		files: ['src/**/*.ts'],
 		ignores: ['src/**/*.test.ts', 'src/test/**/*.ts', 'src/site/webview/**/*.ts'],
 		rules: {
-			'no-restricted-globals': [
-				'error',
-				...NODE_GLOBALS,
-				...DOM_GLOBALS.map((name) => ({
-					name,
-					message: 'Not defined in the extension host. Only the webview has a DOM.',
-				})),
-			],
+			'no-restricted-globals': ['error', ...NODE_GLOBALS, ...DOM_GLOBALS, ...NETWORK_GLOBALS],
+		},
+	},
+	{
+		files: ['src/sources/githubRequest.ts'],
+		rules: {
+			'no-restricted-globals': ['error', ...NODE_GLOBALS, ...DOM_GLOBALS],
 		},
 	},
 	{

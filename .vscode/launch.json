@@ -10,6 +10,11 @@
 			"type": "extensionHost",
 			"request": "launch",
 			"args": ["--extensionDevelopmentPath=${workspaceFolder}"],
+			// VS Code loads the system certificates in a worker thread before an extension's first request.
+			// That thread waits for the debugger, so without this no request is ever sent.
+			"autoAttachChildProcesses": true,
+			// Leaves the processes other extensions start alone.
+			"autoAttachSmartPattern": ["${workspaceFolder}/**"],
 			"outFiles": ["${workspaceFolder}/dist/**/*.js"],
 			"preLaunchTask": "${defaultBuildTask}"
 		},

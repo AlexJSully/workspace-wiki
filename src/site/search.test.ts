@@ -95,6 +95,17 @@ describe('SearchIndex', () => {
 		expect(readFile).toHaveBeenCalledTimes(1);
 	});
 
+	it('counts the documents past its limit, and those it could not read, as searched by title only', async () => {
+		const readFile = createReader({ '/workspace-root/a.md': 'alpha', '/workspace-root/c.md': 'alpha' });
+		const index = new SearchIndex(readFile);
+		await index.setFiles([node('a.md', 'A'), node('gone.md', 'Gone'), node('c.md', 'Third')], 2);
+
+		expect(await index.countUnread()).toBe(2);
+		expect((await index.search('alpha')).map((result) => result.title)).toEqual(['A']);
+		expect((await index.search('third')).map((result) => result.title)).toEqual(['Third']);
+		expect(readFile).toHaveBeenCalledTimes(2);
+	});
+
 	it('re-reads every document after the file list changes', async () => {
 		const files = { '/workspace-root/a.md': 'old' };
 		const readFile = createReader(files);

@@ -1,5 +1,6 @@
 import { createMockUri } from '../test/mocks';
 import { parseSiteContext, parseViewMessage, toSiteNode } from './messages';
+import { MAX_PAGE_MEDIA } from './protocol';
 
 const GUIDE = 'file:///workspace-root/docs/guide.md';
 
@@ -22,12 +23,25 @@ describe('parseViewMessage', () => {
 		{ raw: { type: 'openOriginal', uri: GUIDE, mode: 'delete' }, valid: false },
 		{ raw: { type: 'openInNewTab', uri: GUIDE }, valid: true },
 		{ raw: { type: 'openInNewTab' }, valid: false },
+		{ raw: { type: 'loadMedia', uri: GUIDE, sources: ['a.png'] }, valid: true },
+		{ raw: { type: 'loadMedia', sources: ['a.png'] }, valid: false },
+		{ raw: { type: 'loadMedia', uri: GUIDE, sources: 'a.png' }, valid: false },
+		{ raw: { type: 'loadMedia', uri: GUIDE, sources: ['a.png', 7] }, valid: false },
 		{ raw: { type: 'search', query: 'x' }, valid: true },
 		{ raw: { type: 'search', query: null }, valid: false },
 		{ raw: { type: 'runCommand', command: 'x' }, valid: false },
 		{ raw: null, valid: false },
 		{ raw: 'ready', valid: false },
 	])('accepts $raw: $valid', ({ raw, valid }) => {
+		expect(parseViewMessage(raw) !== undefined).toBe(valid);
+	});
+
+	test.each([
+		{ count: MAX_PAGE_MEDIA, valid: true },
+		{ count: MAX_PAGE_MEDIA + 1, valid: false },
+	])('accepts a request for $count images: $valid', ({ count, valid }) => {
+		const raw = { type: 'loadMedia', uri: GUIDE, sources: Array.from({ length: count }, () => 'a.png') };
+
 		expect(parseViewMessage(raw) !== undefined).toBe(valid);
 	});
 
@@ -52,8 +66,13 @@ describe('parseSiteContext', () => {
 			expected: { webviewSection: 'doc', href: 'a.md', fromUri: GUIDE },
 		},
 		{
+			description: 'a page of an external source',
+			raw: { webviewSection: 'doc', uri: GUIDE, site: 'https://github.com/acme/docs/blob/main' },
+			expected: { webviewSection: 'doc', uri: GUIDE, site: 'https://github.com/acme/docs/blob/main' },
+		},
+		{
 			description: 'fields of the wrong type',
-			raw: { webviewSection: 'other', uri: 7, href: ['x'] },
+			raw: { webviewSection: 'other', uri: 7, href: ['x'], site: 7 },
 			expected: {},
 		},
 	])('keeps the string fields of $description', ({ raw, expected }) => {

@@ -14,6 +14,8 @@ export interface SearchDoc {
 	path: string;
 	/** The body as plain text; empty for images, binaries, and unreadable files. */
 	text: string;
+	/** Set when the body was not read, so only the title and path are searched. */
+	unread?: boolean;
 	/** The title, path, and text lowercased once, so a search does not lowercase every document again. */
 	lower?: { title: string; path: string; text: string };
 }
@@ -36,17 +38,43 @@ const SNIPPET_LEAD = 60;
 const SNIPPET_LENGTH = 220;
 
 /**
+ * Replaces each block between two markers with a space, reading the text once however many blocks open.
+ *
+ * @param text The text
+ * @param open Matches where a block starts; global, so the search continues after the last block
+ * @param close Matches where a block ends; global, for the same reason
+ * @returns The text without the blocks; one that never closes stays
+ */
+function removeBlocks(text: string, open: RegExp, close: RegExp): string {
+	let kept = '';
+	let from = 0;
+	open.lastIndex = 0;
+	for (let start = open.exec(text); start; start = open.exec(text)) {
+		close.lastIndex = open.lastIndex;
+		if (!close.test(text)) {
+			break;
+		}
+		kept += `${text.slice(from, start.index)} `;
+		from = close.lastIndex;
+		open.lastIndex = from;
+	}
+	return kept + text.slice(from);
+}
+
+/**
  * Reduces Markdown or HTML to the text a reader sees, so snippets read as prose rather than syntax.
+ *
+ * Every step takes time proportional to the text, since a document may be written to be slow to read.
  *
  * @param text Markdown or HTML source
  * @returns The text with tags, comments, link targets, heading marks, and emphasis marks removed
  */
 export function toPlainText(text: string): string {
-	return text
-		.replace(/<!--[\s\S]*?-->/g, ' ')
-		.replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ')
-		.replace(/<[^>]+>/g, ' ')
-		.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+	const withoutComments = removeBlocks(text, /<!--/g, /-->/g);
+	const withoutScripts = removeBlocks(withoutComments, /<script/gi, /<\/script>/gi);
+	return removeBlocks(withoutScripts, /<style/gi, /<\/style>/gi)
+		.replace(/<[^<>]+>/g, ' ')
+		.replace(/!?\[([^[\]]*)\]\([^()]*(?:\([^()]*\)[^()]*)*\)/g, '$1')
 		.replace(/^\s{0,3}#{1,6}\s+/gm, '')
 		.replace(/[*_`~]+/g, '')
 		.replace(/&nbsp;/g, ' ');

@@ -2,12 +2,37 @@ import type { PageData } from '@site/protocol';
 import DOMPurify from 'dompurify';
 import hljs from 'highlight.js/lib/common';
 import { classifyHref, contextJson, createSlugger, languageFor, rebaseResource, rebaseSrcset } from './helpers';
+import { mediaPlaceholder } from './pageMedia';
 
 /**
  * Tags removed from rendered documents on top of DOMPurify's defaults. A `<style>` would restyle the
  * whole site, and forms and frames have nowhere to go inside a webview.
  */
 const FORBIDDEN_TAGS = ['style', 'form', 'iframe', 'frame', 'frameset', 'object', 'embed', 'base', 'meta', 'link'];
+
+/** Tags also removed from an external source's documents, which could load something or cover a link. */
+const EXTERNAL_FORBIDDEN_TAGS = ['source', 'track', 'map', 'area', 'image', 'feimage'];
+/** Attributes removed from them, which could load something, or place content over the site's own. */
+const EXTERNAL_FORBIDDEN_ATTRIBUTES = ['style', 'srcset', 'poster', 'background'];
+
+/**
+ * The sanitizer for documents of an external source. It takes every `src` off its element before the
+ * content reaches the page, keeping an image's in `data-src` for its placeholder.
+ */
+const externalPurify = DOMPurify(window);
+externalPurify.addHook('uponSanitizeAttribute', (_element, attribute) => {
+	// The one style a Markdown table needs.
+	if (attribute.attrName === 'style' && /^text-align: ?(left|center|right);?$/.test(attribute.attrValue)) {
+		attribute.forceKeepAttr = true;
+	}
+});
+externalPurify.addHook('afterSanitizeAttributes', (element) => {
+	const src = element.getAttribute('src');
+	if (src !== null) {
+		element.removeAttribute('src');
+		element.setAttribute('data-src', src);
+	}
+});
 
 /**
  * Highlights code as HTML. highlight.js escapes the source, so the result is safe to sanitize and insert.
@@ -66,12 +91,14 @@ markdown.renderer.rules.fence = (tokens, index) => {
  * menus read `data-*` attributes it sets after sanitizing, so a document must not be able to supply them.
  *
  * @param html Untrusted HTML
+ * @param external Whether it comes from an external source, whose documents may load nothing
  * @returns The safe fragment
  */
-export function sanitize(html: string): DocumentFragment {
-	return DOMPurify.sanitize(html, {
+export function sanitize(html: string, external = false): DocumentFragment {
+	return (external ? externalPurify : DOMPurify).sanitize(html, {
 		RETURN_DOM_FRAGMENT: true,
-		FORBID_TAGS: FORBIDDEN_TAGS,
+		FORBID_TAGS: external ? [...FORBIDDEN_TAGS, ...EXTERNAL_FORBIDDEN_TAGS] : FORBIDDEN_TAGS,
+		FORBID_ATTR: external ? EXTERNAL_FORBIDDEN_ATTRIBUTES : [],
 		ALLOW_DATA_ATTR: false,
 		ADD_ATTR: ['target'],
 	}) as DocumentFragment;
@@ -85,7 +112,7 @@ export function sanitize(html: string): DocumentFragment {
  */
 export function renderDocument(page: PageData): DocumentFragment {
 	const html = page.kind === 'markdown' ? markdown.render(page.content ?? '') : (page.content ?? '');
-	const fragment = sanitize(html);
+	const fragment = sanitize(html, page.external);
 	finishContent(fragment, page);
 	return fragment;
 }
@@ -93,12 +120,15 @@ export function renderDocument(page: PageData): DocumentFragment {
 /**
  * Prepares rendered content for the site: relative images and their `srcset` candidates load from the workspace, headings gain
  * anchor ids, wide tables scroll on their own, and every link carries the context its right-click
- * menu needs.
+ * menu needs. Media of an external page becomes placeholders instead.
  *
  * @param root The rendered content
  * @param page The page it came from
  */
 export function finishContent(root: DocumentFragment | HTMLElement, page: PageData): void {
+	if (page.external) {
+		replaceMedia(root);
+	}
 	for (const element of root.querySelectorAll<HTMLElement>('img[src], video[src], audio[src], source[src]')) {
 		element.setAttribute(
 			'src',
@@ -126,17 +156,41 @@ export function finishContent(root: DocumentFragment | HTMLElement, page: PageDa
 	}
 
 	for (const link of root.querySelectorAll<HTMLAnchorElement>('a[href]')) {
-		decorateLink(link, page.uri);
+		decorateLink(link, page);
+	}
+}
+
+/**
+ * Swaps an external page's images, videos, and sounds for placeholders.
+ *
+ * @param root The rendered content, from {@link sanitize}
+ */
+function replaceMedia(root: DocumentFragment | HTMLElement): void {
+	for (const media of root.querySelectorAll('img, video, audio')) {
+		const kind = media.tagName === 'IMG' ? 'Image' : media.tagName === 'VIDEO' ? 'Video' : 'Audio';
+		media.replaceWith(
+			mediaPlaceholder({
+				kind,
+				alt: media.getAttribute('alt') ?? '',
+				src: media.getAttribute('data-src') ?? undefined,
+				width: media.getAttribute('width'),
+				height: media.getAttribute('height'),
+			}),
+		);
 	}
 }
 
 /**
  * Tags a link in a page with its kind and its right-click menu context.
  *
+ * A link of an external page also loses its live `href`, kept in `data-href`, so only the site's own click
+ * handling can follow it, and shows its real address when hovered.
+ *
  * @param link The link
- * @param fromUri The page it is on
+ * @param page The page it is on
  */
-function decorateLink(link: HTMLAnchorElement, fromUri: string): void {
+function decorateLink(link: HTMLAnchorElement, page: PageData): void {
+	const fromUri = page.uri;
 	const href = link.getAttribute('href') ?? '';
 	const kind = classifyHref(href);
 	link.dataset.linkKind = kind;
@@ -148,5 +202,11 @@ function decorateLink(link: HTMLAnchorElement, fromUri: string): void {
 		link.dataset.vscodeContext = contextJson({ webviewSection: 'external', href });
 	} else if (kind === 'internal') {
 		link.dataset.vscodeContext = contextJson({ webviewSection: 'doc', href, fromUri });
+	}
+
+	if (page.external && kind !== 'anchor') {
+		link.dataset.href = href;
+		link.title = URL.canParse(href) ? new URL(href).href : href;
+		link.setAttribute('href', '#');
 	}
 }

@@ -126,6 +126,21 @@ func Scan(root string) []string {
 }
 `;
 
+/** Added to the architecture page of a repository: media that must never load, and content that could cover a link. */
+const REPOSITORY_MEDIA = `
+## Media
+
+![Badge](https://example.com/badge.svg)
+
+<video src="clip.mp4" poster="poster.png"></video>
+
+<svg id="inline-svg" width="10" height="10"><image href="https://example.com/svg.png" /><a href="https://example.com/svg"><text>Shape</text></a></svg>
+
+<div id="overlay" style="position: fixed; inset: 0; background: url(https://example.com/bg.png)">Overlay</div>
+
+[Safe text](https://\u0430pple.com/)
+`;
+
 /** The full tree, as the extension would send it for the pretend workspace. */
 export function fullTree(): SiteNode[] {
 	return [
@@ -157,9 +172,10 @@ export const TREES: Record<string, () => SiteNode[]> = {
  * The page the extension would send for each document.
  *
  * @param origin The harness's origin, where fixture images are served
+ * @param external Whether the pretend workspace is a repository opened beside it
  * @returns Pages keyed by URI
  */
-export function pages(origin: string): Map<string, PageData> {
+export function pages(origin: string, external = false): Map<string, PageData> {
 	const base = `${origin}/fixtures`;
 	const page = (path: string, title: string, data: Partial<PageData>): [string, PageData] => {
 		const folderPath = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
@@ -173,6 +189,7 @@ export function pages(origin: string): Map<string, PageData> {
 				resourceBase: folderPath ? `${base}/${folderPath}` : base,
 				rootBase: base,
 				...data,
+				...(external && { external, resourceBase: '', rootBase: '' }),
 			},
 		];
 	};
@@ -184,12 +201,17 @@ export function pages(origin: string): Map<string, PageData> {
 			description: 'Install and first run',
 		}),
 		page('docs/index.md', 'Index', { content: 'Start with the [architecture](architecture.md).\n' }),
-		page('docs/architecture.md', 'Architecture', { content: ARCHITECTURE }),
+		page('docs/architecture.md', 'Architecture', {
+			content: external ? ARCHITECTURE + REPOSITORY_MEDIA : ARCHITECTURE,
+		}),
 		page('docs/api.html', 'API', { kind: 'html', content: API_HTML }),
 		page('src/doc.go', 'Doc', { kind: 'code', language: 'go', content: DOC_GO }),
 		page('src/manual.pdf', 'Manual', { kind: 'binary' }),
 		page('src/data.xlsx', 'Data', { kind: 'binary' }),
-		page('src/diagram.svg', 'Diagram', { kind: 'image', fileSrc: `${base}/src/diagram.svg` }),
+		page('src/diagram.svg', 'Diagram', {
+			kind: 'image',
+			fileSrc: external ? 'diagram.svg' : `${base}/src/diagram.svg`,
+		}),
 		page('src/notes.txt', 'Notes', {
 			kind: 'code',
 			language: 'txt',
