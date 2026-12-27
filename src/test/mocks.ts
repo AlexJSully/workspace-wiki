@@ -131,6 +131,8 @@ export function createMockWorkspace(config: MockWorkspaceConfig = {}, files: Moc
 		// are the ones under test. A mock that supplied its own defaults would silently mask them.
 		getConfiguration: (_section: string) => ({
 			get: (key: string) => config[key as keyof MockWorkspaceConfig],
+			// Every value is the user's own; a test of a workspace's value supplies its own configuration.
+			inspect: (key: string) => ({ globalValue: config[key as keyof MockWorkspaceConfig] }),
 		}),
 	};
 }

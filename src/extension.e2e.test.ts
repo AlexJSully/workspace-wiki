@@ -223,7 +223,7 @@ describe('Workspace openWith E2E', () => {
 		await waitFor(markdownCommand, (current) => current !== command);
 	});
 
-	it('should run the command a trusted workspace names, with the file clicked', async () => {
+	it('should not run the command a workspace names, even once trusted', async () => {
 		const opened: string[] = [];
 		const registration = vscode.commands.registerCommand(command, (uri: vscode.Uri) => opened.push(uri.toString()));
 
@@ -233,16 +233,18 @@ describe('Workspace openWith E2E', () => {
 				.getConfiguration('workspaceWiki')
 				.update('openWith', { md: command }, vscode.ConfigurationTarget.Workspace);
 			await waitFor(markdownCommand, (current) => current === command);
+			await vscode.commands.executeCommand('workbench.action.closeAllEditors');
 
 			const [readme] = await vscode.workspace.findFiles('README.md', null, 1);
 			assert.ok(readme, 'Expected the example README');
 			await vscode.commands.executeCommand('workspace-wiki.openPreview', { treeNode: { uri: readme } });
+			// The README opening in its default view shows the click was handled.
 			await waitFor(
-				() => opened.length,
-				(count) => count > 0,
+				() => vscode.window.tabGroups.activeTabGroup.activeTab?.label,
+				(label) => !!label?.includes('README'),
 			);
 
-			assert.deepStrictEqual(opened, [readme.toString()]);
+			assert.deepStrictEqual(opened, []);
 		} finally {
 			registration.dispose();
 		}

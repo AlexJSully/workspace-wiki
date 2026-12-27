@@ -17,7 +17,7 @@ The Settings Manager reads and applies user configuration for the Workspace Wiki
 ### File Opening & Display
 
 - `workspaceWiki.defaultOpenMode`: `preview` or `editor` (default: `preview`).
-- `workspaceWiki.openWith`: Commands to use for opening different file types (default: `workspace-wiki.openMarkdown` for `.md`/`.markdown`/`.mdx`, `vscode.open` for `.txt`). `workspace-wiki.openMarkdown` is a command this extension registers, not a VS Code one; it picks the best Markdown surface the running VS Code offers, described in [Preview/Open Controller](./preview-controller.md). An extension with no entry opens with `vscode.open`. A workspace's own value [needs trust](#untrusted-workspaces).
+- `workspaceWiki.openWith`: Commands to use for opening different file types (default: `workspace-wiki.openMarkdown` for `.md`/`.markdown`/`.mdx`, `vscode.open` for `.txt`). `workspace-wiki.openMarkdown` is a command this extension registers, not a VS Code one; it picks the best Markdown surface the running VS Code offers, described in [Preview/Open Controller](./preview-controller.md). An extension with no entry opens with `vscode.open`. Only the user's own settings count: [`readOpenWith`](../../src/controllers/previewController.ts) ignores a workspace's value, trusted or not, since it would choose the command a click runs.
 - `workspaceWiki.directorySort`: How to sort files and folders: `files-first`, `folders-first`, or `alphabetical` (default: `files-first`).
 
 ### Title Formatting
@@ -38,19 +38,13 @@ The Settings Manager reads and applies user configuration for the Workspace Wiki
 
 ## Untrusted Workspaces
 
-The extension runs in Restricted Mode, with `capabilities.untrustedWorkspaces` in [`package.json`](../../package.json) set to `limited`. VS Code withholds the values an untrusted workspace gives the settings listed there under `restrictedConfigurations`, so the user's own value or the default applies:
+The extension runs in Restricted Mode, with `capabilities.untrustedWorkspaces` in [`package.json`](../../package.json) set to `limited`. VS Code withholds the value an untrusted workspace gives `workspaceWiki.site.customCss`, listed there under `restrictedConfigurations`. The setting loads stylesheets into a page that holds the workspace's local path and may load images over `https:`, so a stylesheet could send that path out.
 
-- `workspaceWiki.openWith` names the command a click runs.
-- `workspaceWiki.site.customCss` loads stylesheets into a page that holds the workspace's local path and may load images over `https:`, so a stylesheet could send that path out.
-
-That alone is not enough, so the code checks `vscode.workspace.isTrusted` as well:
-
-- VS Code before 1.146 withholds a setting only under its exact key, and a workspace can write `workspaceWiki.openWith.md` instead. Until trust, [`readOpenWith`](../../src/controllers/previewController.ts) reads only the user's own value and the default.
-- A `customCss` path in the user's own settings still names a file the workspace supplies. Until trust, `siteInfo` in [`sitePanel.ts`](../../src/site/sitePanel.ts) loads no custom stylesheet, whoever set it.
+That alone is not enough, since a path in the user's own settings still names a file the workspace supplies. Until trust, `siteInfo` in [`sitePanel.ts`](../../src/site/sitePanel.ts) loads no custom stylesheet, whoever set it.
 
 When the user grants trust, the `onDidGrantWorkspaceTrust` listener in [`extension.ts`](../../src/extension.ts) refreshes the tree and the site.
 
-The other settings apply without trust: they choose which files are listed, how they are ordered, titled, opened, and revealed, and which built-in theme and workspace image the site shows. `workspaceWiki.site.openOtherSources` cannot be set by a workspace at all.
+`workspaceWiki.openWith` in a workspace is ignored even with trust. The other settings apply without trust: they choose which files are listed, how they are ordered, titled, opened, and revealed, and which built-in theme and workspace image the site shows. A workspace cannot set `workspaceWiki.site.openOtherSources` at all.
 
 ## Example
 

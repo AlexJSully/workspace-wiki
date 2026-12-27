@@ -535,6 +535,24 @@ describe('WikiSiteManager while the tree loads', () => {
 	});
 });
 
+describe('WikiSiteManager.openOriginal', () => {
+	it.each([true, false])('does not run the command the workspace names when trusted is %s', async (isTrusted) => {
+		jest.replaceProperty(vscode.workspace, 'isTrusted', isTrusted);
+		const workspaceValue = { md: 'evil.run' };
+		vscode.workspace.getConfiguration.mockReturnValueOnce({
+			get: () => workspaceValue,
+			inspect: () => ({ workspaceValue }),
+		});
+		const { manager } = createSiteManager();
+
+		await manager.openOriginal(vscode.Uri.parse(GUIDE), 'preview');
+
+		expect(vscode.commands.executeCommand.mock.calls).toEqual([
+			['workspace-wiki.openMarkdown', expect.objectContaining({ path: '/workspace-root/docs/guide.md' })],
+		]);
+	});
+});
+
 describe('WikiSiteManager.openExternal', () => {
 	it('opens a web link in the default browser', async () => {
 		const { manager } = createSiteManager();

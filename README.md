@@ -111,7 +111,7 @@ Default mode for opening files: "preview" or "editor" (default: "preview").
 
 Commands to use for opening different file types. This supports adding other extensions' commands for specialized previews.
 
-A value in a workspace's settings applies only once you [trust the workspace](https://code.visualstudio.com/docs/editing/workspaces/workspace-trust). Until then, your user setting or the default applies.
+Set this in your user settings. A value in a workspace's settings is ignored, even once you trust the workspace, so a folder cannot choose the command a click runs.
 
 Any extension you add here that is not already in `supportedExtensions` is added to it, and the updated list is written to your workspace settings.
 

@@ -32,7 +32,7 @@ The extension works out-of-the-box, but you can customize it via settings:
 - `workspaceWiki.includeGlobs`: File names or patterns to include beyond those extensions, such as `doc.go` or `*.guide.ts` (default: none).
 - `workspaceWiki.excludeGlobs`: Glob patterns to exclude (e.g., `**/node_modules/**`).
 - `workspaceWiki.directorySort`: How to sort files and folders (default: `files-first`).
-- `workspaceWiki.openWith`: Commands to use for opening different file types. A workspace's own value applies only once the workspace is trusted.
+- `workspaceWiki.openWith`: Commands to use for opening different file types. Only your user settings count: a workspace's own value is ignored.
 - `workspaceWiki.maxSearchDepth`: Maximum directory depth to search (default: `10`).
 - `workspaceWiki.autoReveal`: Auto-reveal active file in tree (default: `true`).
 - `workspaceWiki.autoRevealDelay`: Delay before revealing active file in milliseconds (default: `500`).

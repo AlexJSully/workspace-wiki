@@ -91,19 +91,13 @@ export function validateOpenWith(value: unknown): Readonly<Record<string, string
 }
 
 /**
- * Reads the commands `openWith` names, leaving out what an untrusted workspace sets.
- *
- * VS Code before 1.146 withholds a restricted setting only under its exact key, so `get` can still
- * return a workspace's `workspaceWiki.openWith.md`.
+ * Reads the commands `openWith` names in the user's own settings, over the defaults. A workspace's
+ * value is never used, trusted or not, since it would choose the command a click runs.
  *
  * @param config The `workspaceWiki` configuration
  * @returns A mapping of file extensions to commands
  */
 export function readOpenWith(config: SettingsReader): Readonly<Record<string, string>> {
-	if (vscode.workspace.isTrusted) {
-		return validateOpenWith(config.get('openWith'));
-	}
-
 	const userValue = config.inspect?.('openWith')?.globalValue;
 	return validateOpenWith({ ...DEFAULT_OPEN_WITH, ...validateOpenWith(userValue) });
 }

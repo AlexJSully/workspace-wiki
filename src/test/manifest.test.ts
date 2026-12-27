@@ -23,12 +23,9 @@ describe('package.json', () => {
 		expect(description).toBeTruthy();
 	});
 
-	it.each(['workspaceWiki.openWith', 'workspaceWiki.site.customCss'])(
-		'withholds the value an untrusted workspace gives %s',
-		(setting) => {
-			expect(restrictedConfigurations).toContain(setting);
-		},
-	);
+	it('withholds the stylesheets an untrusted workspace names', () => {
+		expect(restrictedConfigurations).toContain('workspaceWiki.site.customCss');
+	});
 
 	// VS Code ignores an id that names no setting, so a misspelled or renamed one restricts nothing.
 	it('restricts only settings it declares', () => {
