@@ -109,7 +109,6 @@ jest.mock(
 					const path = typeof pathOrUri === 'string' ? pathOrUri : pathOrUri.path;
 					return path.replace(/^\/workspace-root\/?/, '');
 				}),
-				getWorkspaceFolder: jest.fn(() => undefined),
 				onDidChangeConfiguration: jest.fn().mockReturnValue({ dispose: jest.fn() }),
 				onDidChangeWorkspaceFolders: jest.fn().mockReturnValue({ dispose: jest.fn() }),
 				onDidGrantWorkspaceTrust: jest.fn().mockReturnValue({ dispose: jest.fn() }),

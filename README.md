@@ -244,11 +244,6 @@ Allow **Open Docs Reader for a Repository or Folder…** (default: `true`). The 
 
 Click the book icon in the Workspace Wiki view's title bar, or run **Workspace Wiki: Open Docs Reader**, to read your docs. Right-click a wiki file in the sidebar, the Explorer, or its editor tab and choose **Open in Docs Reader** to open it there.
 
-Version 1.3.0 called it the Wiki Site. The settings and commands from that version have no effect until you rename them:
-
-- In your settings, change `workspaceWiki.site.` to `workspaceWiki.docsReader.`.
-- In your keybindings, change `workspace-wiki.openSite` to `workspace-wiki.openDocsReader`, `workspace-wiki.openInSite` to `workspace-wiki.openInDocsReader`, and `workspace-wiki.site.` to `workspace-wiki.docsReader.`.
-
 - **Navigate:** click a page to read it; middle-click or Ctrl/Cmd+click to open it in a new tab; double-click it in the navigation to edit its file.
 - **Search:** press `/` or Ctrl/Cmd+K, type to jump to a page by title, or press Enter to search the text of every page.
 - **Open the file:** use **Open preview** or **Edit source** under the page title, or right-click a page for **Open in New Tab**, **Open to the Side**, **Open Original File**, **Edit Source**, and **Copy Relative Path**.
@@ -270,5 +265,12 @@ These pages are not yours, so the Docs Reader is careful with them:
 - **Nothing is cloned or saved to disk.** The text read for a search is held in memory, at most until you close the source's tabs. The last five sources you opened are remembered on your computer, and the same command can clear them.
 
 For a repository, the extension sends read-only requests to `api.github.com` and `raw.githubusercontent.com`: for the file list, for each page and image you load, and for up to 300 pages the first time you search after opening or refreshing. GitHub receives your IP address and the names of the repository and files. No account, token, or cookie is sent.
+
+### Renaming settings and keybindings from 1.3.0
+
+Version 1.3.0 called the Docs Reader the Wiki Site. The settings and commands from that version have no effect until you rename them:
+
+- In your settings, change `workspaceWiki.site.` to `workspaceWiki.docsReader.`.
+- In your keybindings, change `workspace-wiki.openSite` to `workspace-wiki.openDocsReader`, `workspace-wiki.openInSite` to `workspace-wiki.openInDocsReader`, and `workspace-wiki.site.` to `workspace-wiki.docsReader.`.
 
 **Enjoy using Workspace Wiki!**

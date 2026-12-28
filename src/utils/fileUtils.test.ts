@@ -9,31 +9,7 @@ import {
 	toSearchGlob,
 } from './fileUtils';
 
-// Mock vscode
-jest.mock(
-	'vscode',
-	() => ({
-		workspace: {
-			getConfiguration: jest.fn(() => ({
-				get: jest.fn(),
-			})),
-		},
-		commands: {
-			executeCommand: jest.fn(),
-		},
-		Uri: {
-			file: jest.fn(),
-			joinPath: jest.fn((...args: any[]) => require('vscode-uri').Utils.joinPath(...args)),
-		},
-	}),
-	{ virtual: true },
-);
-
 describe('fileUtils', () => {
-	beforeEach(() => {
-		jest.clearAllMocks();
-	});
-
 	describe('normalizePath', () => {
 		it('should convert backslashes to forward slashes', () => {
 			expect(normalizePath('path\\to\\file.txt')).toBe('path/to/file.txt');
