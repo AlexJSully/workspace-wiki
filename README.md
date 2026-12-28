@@ -23,12 +23,12 @@ Workspace Wiki is a VS Code extension that scans your workspace for documentatio
 - **Acronym Case Preservation:** Technical terms like HTML, CSS, API maintain proper casing in titles.
 - **Intelligent File Exclusion:** Respects `.gitignore` patterns, including nested files and negation rules, plus configurable exclude globs to hide unwanted files.
 - **Preview & Edit:** By default, single-click opens the best surface for the file type (`workspaceWiki.defaultOpenMode: "preview"`), and double-click opens the source in the full editor.
-- **Wiki Site:** Open your docs as a documentation site in an editor tab, with a navigation tree, breadcrumbs, an "On this page" outline, and full-text search. Markdown (with Mermaid diagrams), HTML, source files, and images are rendered; the header shows your workspace name and logo. Works in VS Code for the Web too.
-- **Other Repositories and Folders:** Read a public GitHub repository, or a folder outside your workspace, in the Wiki Site without cloning or opening it.
-- **Refresh:** Update the tree and the Wiki Site on demand with the Refresh action; it also re-scans automatically when `workspaceWiki` settings change or a workspace folder is added or removed.
+- **Docs Reader:** Read your docs in an editor tab, with a navigation tree, breadcrumbs, an "On this page" outline, and full-text search. Markdown (with Mermaid diagrams), HTML, source files, and images are rendered; the header shows your workspace name and logo. Works in VS Code for the Web too.
+- **Other Repositories and Folders:** Read a public GitHub repository, or a folder outside your workspace, in the Docs Reader without cloning or opening it.
+- **Refresh:** Update the tree and the Docs Reader on demand with the Refresh action; it also re-scans automatically when `workspaceWiki` settings change or a workspace folder is added or removed.
 - **Configurable:** Supported file types, excludes, open modes, and title formatting are configurable via settings.
 - **Multi-root Support:** Works with multi-root workspaces, scoping each folder's `.gitignore` rules and search depth to that folder.
-- **Privacy:** No telemetry, no cloud sync, no sign-in. The extension contacts GitHub only for repositories you open, and [one setting](#workspacewikisiteopenothersources) turns that off.
+- **Privacy:** No telemetry, no cloud sync, no sign-in. The extension contacts GitHub only for repositories you open, and [one setting](#workspacewikidocsreaderopenothersources) turns that off.
 
 ## Requirements
 
@@ -203,19 +203,19 @@ Delay in milliseconds before revealing the active file in the tree (default: 500
 }
 ```
 
-### Wiki Site
+### Docs Reader
 
-#### `workspaceWiki.site.theme`
+#### `workspaceWiki.docsReader.theme`
 
-Look of the Wiki Site (default: `vscode`, which follows your colour theme). `paper` is light with a blue accent, `slate` is dark, and `lagoon` is light under a teal header. High-contrast colour themes always use `vscode`.
+Look of the Docs Reader (default: `vscode`, which follows your colour theme). `paper` is light with a blue accent, `slate` is dark, and `lagoon` is light under a teal header. High-contrast colour themes always use `vscode`.
 
-#### `workspaceWiki.site.customCss`
+#### `workspaceWiki.docsReader.customCss`
 
-Stylesheets, as paths relative to the first workspace folder, loaded after the theme (default: none). None load until you [trust the workspace](https://code.visualstudio.com/docs/editing/workspaces/workspace-trust), even ones in your user settings. Override the `--wiki-*` variables on `.wiki` to restyle the site:
+Stylesheets, as paths relative to the first workspace folder, loaded after the theme (default: none). None load until you [trust the workspace](https://code.visualstudio.com/docs/editing/workspaces/workspace-trust), even ones in your user settings. Override the `--wiki-*` variables on `.wiki` to restyle the Docs Reader:
 
 ```json
 {
-	"workspaceWiki.site.customCss": ["docs/wiki.css"]
+	"workspaceWiki.docsReader.customCss": ["docs/wiki.css"]
 }
 ```
 
@@ -226,23 +226,28 @@ Stylesheets, as paths relative to the first workspace folder, loaded after the t
 }
 ```
 
-#### `workspaceWiki.site.logo`
+#### `workspaceWiki.docsReader.logo`
 
-Image shown beside the workspace name in the site header and on its tab, relative to the first workspace folder (default: empty). When empty, the site uses a `favicon`, `logo`, `icon`, or `apple-touch-icon` file it finds in the workspace, such as `public/favicon.ico` or `favicon-32x32.png`.
+Image shown beside the workspace name in the Docs Reader header and on its tab, relative to the first workspace folder (default: empty). When empty, the Docs Reader uses a `favicon`, `logo`, `icon`, or `apple-touch-icon` file it finds in the workspace, such as `public/favicon.ico` or `favicon-32x32.png`.
 
 VS Code can only draw `.svg`, `.png`, `.jpg`, `.gif`, or `.webp` images on a tab, so an `.ico` appears in the header only, and the tab uses one of those images if the workspace has one. Without one, or when the workspace is not on a local or remote file system, as in VS Code for the Web, the tab shows the Workspace Wiki icon.
 
-#### `workspaceWiki.site.searchShortcut`
+#### `workspaceWiki.docsReader.searchShortcut`
 
-Move to the site's search box when you press `/` (default: `true`). Turn it off if speech input or a stray key press triggers it. Ctrl+K, or Cmd+K on macOS, still works.
+Move to the Docs Reader's search box when you press `/` (default: `true`). Turn it off if speech input or a stray key press triggers it. Ctrl+K, or Cmd+K on macOS, still works.
 
-#### `workspaceWiki.site.openOtherSources`
+#### `workspaceWiki.docsReader.openOtherSources`
 
-Allow **Open Wiki Site for a Repository or Folder…** (default: `true`). The repository option reads from GitHub over the network. When `false`, the command is hidden, any repository or folder it opened closes, and every request is refused. It is a user setting, so a workspace cannot change it.
+Allow **Open Docs Reader for a Repository or Folder…** (default: `true`). The repository option reads from GitHub over the network. When `false`, the command is hidden, any repository or folder it opened closes, and every request is refused. It is a user setting, so a workspace cannot change it.
 
-## Using the Wiki Site
+## Using the Docs Reader
 
-Click the book icon in the Workspace Wiki view's title bar, or run **Workspace Wiki: Open Wiki Site**, to read your docs as a site. Right-click a wiki file in the sidebar, the Explorer, or its editor tab and choose **Open in Wiki Site** to open it there.
+Click the book icon in the Workspace Wiki view's title bar, or run **Workspace Wiki: Open Docs Reader**, to read your docs. Right-click a wiki file in the sidebar, the Explorer, or its editor tab and choose **Open in Docs Reader** to open it there.
+
+Version 1.3.0 called it the Wiki Site. The settings and commands from that version have no effect until you rename them:
+
+- In your settings, change `workspaceWiki.site.` to `workspaceWiki.docsReader.`.
+- In your keybindings, change `workspace-wiki.openSite` to `workspace-wiki.openDocsReader`, `workspace-wiki.openInSite` to `workspace-wiki.openInDocsReader`, and `workspace-wiki.site.` to `workspace-wiki.docsReader.`.
 
 - **Navigate:** click a page to read it; middle-click or Ctrl/Cmd+click to open it in a new tab; double-click it in the navigation to edit its file.
 - **Search:** press `/` or Ctrl/Cmd+K, type to jump to a page by title, or press Enter to search the text of every page.
@@ -253,12 +258,12 @@ PDFs, Office documents, and other binary files are not rendered; their page offe
 
 ### Reading another repository or folder
 
-Run **Workspace Wiki: Open Wiki Site for a Repository or Folder…** and choose one:
+Run **Workspace Wiki: Open Docs Reader for a Repository or Folder…** and choose one:
 
 - **GitHub repository…** takes `owner/name`, `owner/name@branch`, `owner/name/folder`, or a `github.com` address. Only public repositories open. To read a private one, clone it and open its folder.
 - **Folder on disk…** takes any folder on your computer, or on the SSH, WSL, or dev container machine VS Code is connected to.
 
-These pages are not yours, so the site is careful with them:
+These pages are not yours, so the Docs Reader is careful with them:
 
 - **Images do not load** until you click **Load media**, once per page. Images from other sites never load.
 - **Links that leave the wiki ask first**, showing the address that opens. An address longer than 500 characters is cut short, and the question says how many characters are missing.

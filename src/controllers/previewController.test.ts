@@ -3,7 +3,6 @@ import {
 	DEFAULT_OPEN_WITH,
 	OPEN_MARKDOWN_COMMAND,
 	clearClickTimes,
-	getDoubleClickThreshold,
 	getOpenCommand,
 	handleFileClick,
 	openInEditor,
@@ -379,12 +378,6 @@ describe('previewController', () => {
 			handleFileClick(mockUri, 'markdown.showPreview');
 
 			expect(mockVscode.commands.executeCommand).toHaveBeenCalledTimes(2);
-		});
-	});
-
-	describe('getDoubleClickThreshold', () => {
-		it('should return the correct threshold value', () => {
-			expect(getDoubleClickThreshold()).toBe(500);
 		});
 	});
 

@@ -39,126 +39,12 @@ export function getIncludeGlobs(config: vscode.WorkspaceConfiguration = getWorks
 }
 
 /**
- * Reports whether the Wiki Site may open repositories and folders other than the workspace.
+ * Reports whether the Docs Reader may open repositories and folders other than the workspace.
  *
- * @returns The `site.openOtherSources` setting, on by default; anything but `true` counts as off
+ * @returns The `docsReader.openOtherSources` setting, on by default; anything but `true` counts as off
  */
 export function canOpenOtherSources(): boolean {
-	return getWorkspaceWikiConfig().get<unknown>('site.openOtherSources', true) === true;
-}
-
-/**
- * Gets exclude patterns from configuration
- *
- * @returns The configured `excludeGlobs`, or a built-in fallback list of common build and output directories
- */
-export function getExcludePatterns(): string[] {
-	const config = getWorkspaceWikiConfig();
-	return (
-		config.get<string[]>('excludeGlobs') || [
-			'**/node_modules/**',
-			'**/.git/**',
-			'**/dist/**',
-			'**/build/**',
-			'**/out/**',
-			'**/.vscode/**',
-			'**/.vs/**',
-			'**/target/**',
-			'**/.next/**',
-			'**/.nuxt/**',
-			'**/coverage/**',
-			'**/.nyc_output/**',
-			'**/temp/**',
-			'**/tmp/**',
-			'**/.cache/**',
-			'**/bin/**',
-			'**/obj/**',
-			'**/packages/**',
-			'**/.angular/**',
-			'**/vendor/**',
-			'**/deps/**',
-			'**/_site/**',
-			'**/.jekyll-cache/**',
-			'**/.sass-cache/**',
-			'**/public/**',
-			'**/.docusaurus/**',
-			'**/docs/.vitepress/cache/**',
-			'**/docs/.vitepress/dist/**',
-		]
-	);
-}
-
-/**
- * Gets directory sort setting from configuration
- *
- * @returns The sort mode, or `'files-first'` by default
- */
-export function getDirectorySort(): 'files-first' | 'folders-first' | 'alphabetical' {
-	const config = getWorkspaceWikiConfig();
-	return config.get<'files-first' | 'folders-first' | 'alphabetical'>('directorySort') || 'files-first';
-}
-
-/**
- * Gets acronym casing settings from configuration
- *
- * @returns The configured acronyms, or an empty array by default
- */
-export function getAcronymCasing(): string[] {
-	const config = getWorkspaceWikiConfig();
-	return config.get<string[]>('acronymCasing') || [];
-}
-
-/**
- * Gets auto-reveal settings from configuration
- *
- * @returns `enabled` (default `true`) and `delay` in milliseconds (default `500`)
- */
-export function getAutoRevealSettings(): { enabled: boolean; delay: number } {
-	const config = getWorkspaceWikiConfig();
-	return {
-		enabled: config.get<boolean>('autoReveal') ?? true,
-		delay: config.get<number>('autoRevealDelay') ?? 500,
-	};
-}
-
-/**
- * Gets default open mode from configuration
- *
- * @returns `'preview'` or `'editor'`, default `'preview'`
- */
-export function getDefaultOpenMode(): 'preview' | 'editor' {
-	const config = getWorkspaceWikiConfig();
-	return config.get<'preview' | 'editor'>('defaultOpenMode') || 'preview';
-}
-
-/**
- * Gets max search depth from configuration
- *
- * @returns The maximum directory depth to scan, or `10` by default
- */
-export function getMaxSearchDepth(): number {
-	const config = getWorkspaceWikiConfig();
-	return config.get<number>('maxSearchDepth') || 10;
-}
-
-/**
- * Gets show hidden files setting from configuration
- *
- * @returns Whether hidden files and folders (dot-prefixed) are shown; default `false`
- */
-export function getShowHiddenFiles(): boolean {
-	const config = getWorkspaceWikiConfig();
-	return config.get<boolean>('showHiddenFiles') || false;
-}
-
-/**
- * Gets show ignored files setting from configuration
- *
- * @returns Whether files matched by `.gitignore` and `excludeGlobs` are shown; default `false`
- */
-export function getShowIgnoredFiles(): boolean {
-	const config = getWorkspaceWikiConfig();
-	return config.get<boolean>('showIgnoredFiles') || false;
+	return getWorkspaceWikiConfig().get<unknown>('docsReader.openOtherSources', true) === true;
 }
 
 /**

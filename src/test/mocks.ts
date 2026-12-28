@@ -1,8 +1,8 @@
-import type { HostToView, PageData, ViewToHost } from '@site/protocol';
+import type { HostToView, PageData, ViewToHost } from '@docsReader/protocol';
 import type { WorkspaceLike } from '@types';
 import type * as vscode from 'vscode';
 import { URI } from 'vscode-uri';
-import { type VsCodeApi, createVscodeBridge } from '../site/webview/bridge';
+import { type VsCodeApi, createVscodeBridge } from '../docsReader/webview/bridge';
 
 /**
  * Builds a URI for testing using the same implementation VS Code itself uses.
@@ -46,14 +46,14 @@ export interface MockWorkspaceConfig {
 	acronymCasing?: string[];
 	/** Extension-to-command map deciding how a file opens. */
 	openWith?: Record<string, string>;
-	/** The Wiki Site theme. Typed loosely, since tests pass invalid values on purpose. */
-	'site.theme'?: unknown;
-	/** Workspace-relative stylesheets the Wiki Site loads. Typed loosely, like `site.theme`. */
-	'site.customCss'?: unknown;
-	/** Workspace-relative logo for the Wiki Site. */
-	'site.logo'?: string;
-	/** Whether `/` moves to the Wiki Site's search field. Typed loosely, like `site.theme`. */
-	'site.searchShortcut'?: unknown;
+	/** The Docs Reader theme. Typed loosely, since tests pass invalid values on purpose. */
+	'docsReader.theme'?: unknown;
+	/** Workspace-relative stylesheets the Docs Reader loads. Typed loosely, like `docsReader.theme`. */
+	'docsReader.customCss'?: unknown;
+	/** Workspace-relative logo for the Docs Reader. */
+	'docsReader.logo'?: string;
+	/** Whether `/` moves to the Docs Reader's search field. Typed loosely, like `docsReader.theme`. */
+	'docsReader.searchShortcut'?: unknown;
 }
 
 /** File-system and search behaviour a mock workspace should present. */
@@ -257,7 +257,7 @@ export function setMockExtensions(extensions: unknown[]): void {
 }
 
 /**
- * Creates a page as the host sends it to the Wiki Site's webview.
+ * Creates a page as the host sends it to the Docs Reader's webview.
  *
  * @param data What differs from a Markdown page at `docs/guide.md`
  * @returns The page
@@ -293,7 +293,7 @@ export function createMockBridge(state?: unknown) {
 			state = next;
 		},
 	};
-	// A target of its own keeps one test's messages from the sites earlier tests started.
+	// A target of its own keeps one test's messages from the Docs Readers earlier tests started.
 	const target = new EventTarget();
 	return {
 		...createVscodeBridge(api, target as Window),

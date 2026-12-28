@@ -4,38 +4,6 @@
 import * as vscode from 'vscode';
 
 /**
- * Gets the relative path from workspace root
- *
- * @param uri The file URI
- * @returns The path relative to its workspace folder, or the URI's own path when outside any workspace
- */
-export function getRelativePath(uri: vscode.Uri): string {
-	const workspaceFolder = vscode.workspace.getWorkspaceFolder(uri);
-	if (workspaceFolder) {
-		return vscode.workspace.asRelativePath(uri, false);
-	}
-	return uri.path;
-}
-
-/**
- * Checks if a path represents a hidden file or directory
- *
- * @param path The file path to inspect
- * @returns `true` if any segment starts with a dot, is longer than one character, and does not end with a dot
- */
-export function isHiddenPath(path: string): boolean {
-	if (!path || typeof path !== 'string') {
-		return false;
-	}
-
-	const pathParts = path.split(/[/\\]/);
-
-	// Check if any part of the path (directory or file) starts with a dot
-	// but exclude single dots and files ending with dots
-	return pathParts.some((part) => part.startsWith('.') && part.length > 1 && !part.endsWith('.'));
-}
-
-/**
  * Normalizes path separators to forward slashes
  *
  * @param path The path to normalize
@@ -47,22 +15,6 @@ export function normalizePath(path: string): string {
 	}
 
 	return path.replace(/\\/g, '/');
-}
-
-/**
- * Gets the directory name from a file path
- *
- * @param path The file path
- * @returns The parent directory name (the second-to-last segment), or `''` if there is none
- */
-export function getDirectoryName(path: string): string {
-	if (!path || typeof path !== 'string') {
-		return '';
-	}
-
-	const normalized = normalizePath(path);
-	const parts = normalized.split('/');
-	return parts[parts.length - 2] || '';
 }
 
 /**
@@ -310,7 +262,7 @@ export function matchesGlobPattern(filePath: string, patterns: string[]): boolea
 }
 
 /**
- * Resolves a path a setting gives relative to a workspace folder, such as `workspaceWiki.site.logo`.
+ * Resolves a path a setting gives relative to a workspace folder, such as `workspaceWiki.docsReader.logo`.
  *
  * A leading `./` or `/` is ignored, and `.` and `..` segments are resolved before the result is
  * checked, so a value cannot name a file outside the folder.

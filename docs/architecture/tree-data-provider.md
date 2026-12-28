@@ -4,7 +4,7 @@ The TreeDataProvider module powers the Workspace Wiki sidebar tree, converting f
 
 ## Implementation
 
-The TreeDataProvider is implemented in [`src/tree/treeProvider.ts`](../../src/tree/treeProvider.ts) as the `WorkspaceWikiTreeProvider` class, along with the `buildTree()` helper function in [`src/tree/buildTree.ts`](../../src/tree/buildTree.ts). Its tree comes from the `WikiTreeSource` in [`src/tree/wikiTreeSource.ts`](../../src/tree/wikiTreeSource.ts), which the [Wiki Site](./wiki-site.md#loading) shares, so both show one tree from one scan. The source calls `loadWikiTree()` in [`src/tree/loadWikiTree.ts`](../../src/tree/loadWikiTree.ts), which scans and builds with the `directorySort` and `acronymCasing` settings and sets the `workspaceWiki.indexedFiles` context key the Explorer and editor-tab menus read. The TreeNode interface is defined in [`src/types/treeNode.ts`](../../src/types/treeNode.ts).
+The TreeDataProvider is implemented in [`src/tree/treeProvider.ts`](../../src/tree/treeProvider.ts) as the `WorkspaceWikiTreeProvider` class, along with the `buildTree()` helper function in [`src/tree/buildTree.ts`](../../src/tree/buildTree.ts). Its tree comes from the `WikiTreeSource` in [`src/tree/wikiTreeSource.ts`](../../src/tree/wikiTreeSource.ts), which the [Docs Reader](./docs-reader.md#loading) shares, so both show one tree from one scan. The source calls `loadWikiTree()` in [`src/tree/loadWikiTree.ts`](../../src/tree/loadWikiTree.ts), which scans and builds with the `directorySort` and `acronymCasing` settings and sets the `workspaceWiki.indexedFiles` context key the Explorer and editor-tab menus read. The TreeNode interface is defined in [`src/types/treeNode.ts`](../../src/types/treeNode.ts).
 
 ## Responsibilities
 

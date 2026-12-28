@@ -289,11 +289,3 @@ export function getOpenCommand(uri: vscode.Uri, mode: 'preview' | 'editor' = 'pr
 export function clearClickTimes(): void {
 	lastClickTimes.clear();
 }
-
-/**
- * Gets the double click threshold value
- * @returns The double click threshold in milliseconds
- */
-export function getDoubleClickThreshold(): number {
-	return DOUBLE_CLICK_THRESHOLD;
-}

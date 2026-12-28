@@ -1,9 +1,9 @@
-import { flattenFiles } from '@site/webview/helpers';
+import { flattenFiles } from '@docsReader/webview/helpers';
 import type { TreeNode, WorkspaceLike } from '@types';
 import * as vscode from 'vscode';
 import { loadWikiTree } from './loadWikiTree';
 
-/** The wiki tree, loaded once for the sidebar and every Wiki Site tab, and kept until {@link refresh}. */
+/** The wiki tree, loaded once for the sidebar and every Docs Reader tab, and kept until {@link refresh}. */
 export class WikiTreeSource {
 	/** The page being opened, whose folder is loaded before the others. */
 	target: vscode.Uri | undefined;

@@ -65,7 +65,7 @@ describe('readGithub', () => {
 	it('sends nothing while the setting is off', async () => {
 		const vscode = require('vscode');
 		vscode.workspace.getConfiguration.mockReturnValueOnce({
-			get: (key: string) => key !== 'site.openOtherSources',
+			get: (key: string) => key !== 'docsReader.openOtherSources',
 		});
 		const fetch = mockFetch(() => new Response('ok'));
 

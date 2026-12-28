@@ -144,17 +144,6 @@ export async function extractFrontMatter(
 }
 
 /**
- * Extracts title from YAML front matter in a Markdown or MDX file.
- *
- * @param uri - The URI of the Markdown or MDX file
- * @returns Promise resolving to the front matter `title`, or null when absent
- */
-export async function extractFrontMatterTitle(uri: vscode.Uri): Promise<string | null> {
-	const frontMatter = await extractFrontMatter(uri);
-	return frontMatter.title;
-}
-
-/**
  * Writes square brackets as round ones, since VS Code turns `[text](command:…)` in a notification into a
  * link that runs the command.
  *

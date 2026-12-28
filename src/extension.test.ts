@@ -2,10 +2,10 @@
  * Unit tests for extension.ts - Main extension functionality
  * Tests only what is exported from extension.ts (activate, deactivate)
  */
-import { WikiSiteManager } from '@site/sitePanel';
+import { DocsReaderManager } from '@docsReader/readerPanel';
 import { WikiTreeSource } from '@tree/wikiTreeSource';
 import { activate, deactivate } from './extension';
-import { ExternalSites } from './sources/openSource';
+import { ExternalReaders } from './sources/openSource';
 import { createMockUri } from './test/mocks';
 
 // Mock the imported modules (vscode is already mocked in setupTests.ts)
@@ -76,22 +76,22 @@ describe('extension', () => {
 			// The whole set, not one `toContain` per id: a command registered under an undefined id
 			// satisfies every individual containment check while registering nothing usable.
 			expect([...registeredCommands].sort()).toEqual([
+				'workspace-wiki.docsReader.copyLink',
+				'workspace-wiki.docsReader.copyPath',
+				'workspace-wiki.docsReader.editSource',
+				'workspace-wiki.docsReader.openInNewTab',
+				'workspace-wiki.docsReader.openLinkExternal',
+				'workspace-wiki.docsReader.openLinkIntegrated',
+				'workspace-wiki.docsReader.openOriginal',
+				'workspace-wiki.docsReader.openToSide',
 				'workspace-wiki.handleClick',
+				'workspace-wiki.openDocsReader',
 				'workspace-wiki.openEditor',
-				'workspace-wiki.openInSite',
+				'workspace-wiki.openInDocsReader',
 				'workspace-wiki.openMarkdown',
 				'workspace-wiki.openPreview',
-				'workspace-wiki.openSite',
 				'workspace-wiki.openSource',
 				'workspace-wiki.refresh',
-				'workspace-wiki.site.copyLink',
-				'workspace-wiki.site.copyPath',
-				'workspace-wiki.site.editSource',
-				'workspace-wiki.site.openInNewTab',
-				'workspace-wiki.site.openLinkExternal',
-				'workspace-wiki.site.openLinkIntegrated',
-				'workspace-wiki.site.openOriginal',
-				'workspace-wiki.site.openToSide',
 			]);
 		});
 
@@ -406,38 +406,38 @@ describe('extension', () => {
 		});
 	});
 
-	describe('Wiki Site', () => {
+	describe('Docs Reader', () => {
 		afterEach(() => {
 			jest.restoreAllMocks();
 		});
 
 		/**
-		 * Activates the extension and returns the site manager it created, with spies on the manager calls
+		 * Activates the extension and returns the Docs Reader manager it created, with spies on the manager calls
 		 * the commands and listeners make, and the handler a command id was registered with.
 		 */
-		function activateSite() {
+		function activateReader() {
 			const vscode = require('vscode');
-			const open = jest.spyOn(WikiSiteManager.prototype, 'open');
-			const refresh = jest.spyOn(WikiSiteManager.prototype, 'refresh');
-			const handleSave = jest.spyOn(WikiSiteManager.prototype, 'handleSave');
+			const open = jest.spyOn(DocsReaderManager.prototype, 'open');
+			const refresh = jest.spyOn(DocsReaderManager.prototype, 'refresh');
+			const handleSave = jest.spyOn(DocsReaderManager.prototype, 'handleSave');
 
 			activate(mockContext as any);
 
-			const managers = mockContext.subscriptions.filter((item) => item instanceof WikiSiteManager);
+			const managers = mockContext.subscriptions.filter((item) => item instanceof DocsReaderManager);
 			const handler = (id: string) =>
 				vscode.commands.registerCommand.mock.calls.find((call: any) => call[0] === id)[1];
 			return { vscode, managers, open, refresh, handleSave, handler };
 		}
 
-		it('creates one site manager for the extension and disposes it with the context', () => {
-			const { managers } = activateSite();
+		it('creates one Docs Reader manager for the extension and disposes it with the context', () => {
+			const { managers } = activateReader();
 
 			expect(managers).toHaveLength(1);
 		});
 
-		it('gives the site the tree source the sidebar uses', async () => {
+		it('gives the Docs Reader the tree source the sidebar uses', async () => {
 			const { WorkspaceWikiTreeProvider } = require('./tree/treeProvider');
-			const { managers } = activateSite();
+			const { managers } = activateReader();
 			const source: WikiTreeSource = WorkspaceWikiTreeProvider.mock.calls[0][4];
 			const load = jest.spyOn(source, 'load').mockResolvedValue([]);
 
@@ -446,10 +446,10 @@ describe('extension', () => {
 			expect(load).toHaveBeenCalledTimes(1);
 		});
 
-		it('opens the site home page', () => {
-			const { open, handler } = activateSite();
+		it('opens the Docs Reader home page', () => {
+			const { open, handler } = activateReader();
 
-			handler('workspace-wiki.openSite')();
+			handler('workspace-wiki.openDocsReader')();
 
 			expect(open).toHaveBeenCalledWith();
 		});
@@ -461,24 +461,24 @@ describe('extension', () => {
 			{ description: 'a URI', argument: PAGE, expected: PAGE },
 			{ description: 'nothing', argument: undefined, expected: undefined },
 			{ description: 'something else', argument: { path: '/a.md' }, expected: undefined },
-		])('opens the site on the page named by $description', ({ argument, expected }) => {
-			const { open, handler } = activateSite();
+		])('opens the Docs Reader on the page named by $description', ({ argument, expected }) => {
+			const { open, handler } = activateReader();
 
-			handler('workspace-wiki.openInSite')(argument);
+			handler('workspace-wiki.openInDocsReader')(argument);
 
 			expect(open).toHaveBeenCalledWith(expected);
 		});
 
-		it('refreshes the site with the tree', () => {
-			const { refresh, handler } = activateSite();
+		it('refreshes the Docs Reader with the tree', () => {
+			const { refresh, handler } = activateReader();
 
 			handler('workspace-wiki.refresh')();
 
 			expect(refresh).toHaveBeenCalledTimes(1);
 		});
 
-		it('refreshes the site when a workspaceWiki setting changes, and not for other settings', () => {
-			const { vscode, refresh } = activateSite();
+		it('refreshes the Docs Reader when a workspaceWiki setting changes, and not for other settings', () => {
+			const { vscode, refresh } = activateReader();
 			const onChange = vscode.workspace.onDidChangeConfiguration.mock.calls[0][0];
 
 			onChange({ affectsConfiguration: (section: string) => section === 'editor' });
@@ -491,16 +491,16 @@ describe('extension', () => {
 		it.each([
 			{ change: 'a workspace folder is added or removed', event: 'onDidChangeWorkspaceFolders' },
 			{ change: 'the workspace becomes trusted', event: 'onDidGrantWorkspaceTrust' },
-		])('refreshes the site when $change', ({ event }) => {
-			const { vscode, refresh } = activateSite();
+		])('refreshes the Docs Reader when $change', ({ event }) => {
+			const { vscode, refresh } = activateReader();
 
 			vscode.workspace[event].mock.calls[0][0]();
 
 			expect(refresh).toHaveBeenCalledTimes(1);
 		});
 
-		it('passes saved documents to the site', () => {
-			const { vscode, handleSave } = activateSite();
+		it('passes saved documents to the Docs Reader', () => {
+			const { vscode, handleSave } = activateReader();
 			const onSave = vscode.workspace.onDidSaveTextDocument.mock.calls[0][0];
 
 			onSave({ uri: PAGE });
@@ -509,13 +509,13 @@ describe('extension', () => {
 		});
 	});
 
-	describe('sites of other repositories and folders', () => {
-		/** Activates the extension with the external sites' methods spied on. */
+	describe('the Docs Reader for other repositories and folders', () => {
+		/** Activates the extension with the external Docs Readers' methods spied on. */
 		function activateExternal() {
 			const vscode = require('vscode');
-			const open = jest.spyOn(ExternalSites.prototype, 'open').mockResolvedValue();
-			const refresh = jest.spyOn(ExternalSites.prototype, 'refresh').mockReturnValue();
-			const handleSave = jest.spyOn(ExternalSites.prototype, 'handleSave').mockResolvedValue();
+			const open = jest.spyOn(ExternalReaders.prototype, 'open').mockResolvedValue();
+			const refresh = jest.spyOn(ExternalReaders.prototype, 'refresh').mockReturnValue();
+			const handleSave = jest.spyOn(ExternalReaders.prototype, 'handleSave').mockResolvedValue();
 			activate(mockContext as any);
 			const handler = (id: string) =>
 				vscode.commands.registerCommand.mock.calls.find((call: any) => call[0] === id)[1];

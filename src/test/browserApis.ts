@@ -1,5 +1,5 @@
 /**
- * The browser features jsdom leaves out and the Wiki Site's webview uses, with controls for what a
+ * The browser features jsdom leaves out and the Docs Reader's webview uses, with controls for what a
  * browser would report. Jest loads it before each webview test file and puts it back after each test.
  */
 import { TextDecoder, TextEncoder } from 'node:util';

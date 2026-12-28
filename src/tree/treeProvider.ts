@@ -27,7 +27,7 @@ export class WorkspaceWikiTreeProvider {
 	 * @param TreeItem The `vscode.TreeItem` constructor
 	 * @param CollapsibleState The `vscode.TreeItemCollapsibleState` enum
 	 * @param EventEmitter The `vscode.EventEmitter` constructor
-	 * @param source The tree to show; the extension shares one with the Wiki Site
+	 * @param source The tree to show; the extension shares one with the Docs Reader
 	 */
 	constructor(
 		workspace: WorkspaceLike,

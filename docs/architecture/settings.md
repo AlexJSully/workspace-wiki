@@ -29,23 +29,23 @@ The Settings Manager reads and applies user configuration for the Workspace Wiki
 - `workspaceWiki.autoReveal`: Automatically reveal the active file in the Workspace Wiki tree when the editor changes (default: `true`).
 - `workspaceWiki.autoRevealDelay`: Delay in milliseconds before revealing the active file (default: `500`). Set to `0` for immediate reveal.
 
-### Wiki Site
+### Docs Reader
 
-- `workspaceWiki.site.theme`: Look of the [Wiki Site](./wiki-site.md): `vscode` (follows the colour theme), `paper`, `slate`, or `lagoon` (default: `vscode`). High-contrast colour themes always use `vscode`.
-- `workspaceWiki.site.customCss`: Stylesheets, as paths relative to the first workspace folder, loaded after the theme (default: none). None load until the workspace [is trusted](#untrusted-workspaces).
-- `workspaceWiki.site.logo`: Image for the site header and tab, relative to the first workspace folder (default: empty, which searches the workspace for a favicon or logo). A tab can show only `.svg`, `.png`, `.jpg`, `.gif`, or `.webp`, so an `.ico` appears in the header only.
-- `workspaceWiki.site.searchShortcut`: Whether `/` moves to the site's search box (default: `true`). When `false`, only Ctrl/Cmd+K does.
-- `workspaceWiki.site.openOtherSources`: Allow **Open Wiki Site for a Repository or Folder…**, which reads repositories from GitHub over the network (default: `true`). When `false`, the command is hidden, open sources close, and every request is refused. It has `application` scope, so a workspace cannot set it. See [Other repositories and folders](./wiki-site.md#other-repositories-and-folders).
+- `workspaceWiki.docsReader.theme`: Look of the [Docs Reader](./docs-reader.md): `vscode` (follows the colour theme), `paper`, `slate`, or `lagoon` (default: `vscode`). High-contrast colour themes always use `vscode`.
+- `workspaceWiki.docsReader.customCss`: Stylesheets, as paths relative to the first workspace folder, loaded after the theme (default: none). None load until the workspace [is trusted](#untrusted-workspaces).
+- `workspaceWiki.docsReader.logo`: Image for the Docs Reader header and tab, relative to the first workspace folder (default: empty, which searches the workspace for a favicon or logo). A tab can show only `.svg`, `.png`, `.jpg`, `.gif`, or `.webp`, so an `.ico` appears in the header only.
+- `workspaceWiki.docsReader.searchShortcut`: Whether `/` moves to the Docs Reader's search box (default: `true`). When `false`, only Ctrl/Cmd+K does.
+- `workspaceWiki.docsReader.openOtherSources`: Allow **Open Docs Reader for a Repository or Folder…**, which reads repositories from GitHub over the network (default: `true`). When `false`, the command is hidden, open sources close, and every request is refused. It has `application` scope, so a workspace cannot set it. See [Other repositories and folders](./docs-reader.md#other-repositories-and-folders).
 
 ## Untrusted Workspaces
 
-The extension runs in Restricted Mode, with `capabilities.untrustedWorkspaces` in [`package.json`](../../package.json) set to `limited`. VS Code withholds the value an untrusted workspace gives `workspaceWiki.site.customCss`, listed there under `restrictedConfigurations`. The setting loads stylesheets into a page that holds the workspace's local path and may load images over `https:`, so a stylesheet could send that path out.
+The extension runs in Restricted Mode, with `capabilities.untrustedWorkspaces` in [`package.json`](../../package.json) set to `limited`. VS Code withholds the value an untrusted workspace gives `workspaceWiki.docsReader.customCss`, listed there under `restrictedConfigurations`. The setting loads stylesheets into a page that holds the workspace's local path and may load images over `https:`, so a stylesheet could send that path out.
 
-That alone is not enough, since a path in the user's own settings still names a file the workspace supplies. Until trust, `siteInfo` in [`sitePanel.ts`](../../src/site/sitePanel.ts) loads no custom stylesheet, whoever set it.
+That alone is not enough, since a path in the user's own settings still names a file the workspace supplies. Until trust, `readerInfo` in [`readerPanel.ts`](../../src/docsReader/readerPanel.ts) loads no custom stylesheet, whoever set it.
 
-When the user grants trust, the `onDidGrantWorkspaceTrust` listener in [`extension.ts`](../../src/extension.ts) refreshes the tree and the site.
+When the user grants trust, the `onDidGrantWorkspaceTrust` listener in [`extension.ts`](../../src/extension.ts) refreshes the tree and the Docs Reader.
 
-`workspaceWiki.openWith` in a workspace is ignored even with trust. VS Code before 1.146 checks a setting's scope only under its exact key, so there a dev container that writes `workspaceWiki.openWith.md` still sets a command. The other settings apply without trust: they choose which files are listed, how they are ordered, titled, opened, and revealed, and which built-in theme and workspace image the site shows. A workspace cannot set `workspaceWiki.site.openOtherSources` at all.
+`workspaceWiki.openWith` in a workspace is ignored even with trust. VS Code before 1.146 checks a setting's scope only under its exact key, so there a dev container that writes `workspaceWiki.openWith.md` still sets a command. The other settings apply without trust: they choose which files are listed, how they are ordered, titled, opened, and revealed, and which built-in theme and workspace image the Docs Reader shows. A workspace cannot set `workspaceWiki.docsReader.openOtherSources` at all.
 
 ## Example
 
@@ -66,14 +66,14 @@ See also: [Usage/Setup](../usage/setup.md)
 ```mermaid
 flowchart TD
 	accTitle: Settings Application Flow
-	accDescr: Shows how user settings flow from VS Code Settings through the Settings Manager and are applied to each module - Scanner, TreeDataProvider, Preview Controller, Sync Module, and Wiki Site.
+	accDescr: Shows how user settings flow from VS Code Settings through the Settings Manager and are applied to each module - Scanner, TreeDataProvider, Preview Controller, Sync Module, and Docs Reader.
 	A[User] -->|Updates Settings| B[VS Code Settings]
 	B -->|Read by| C[Settings Manager]
 	C -->|Applies to| D[Scanner/Indexer]
 	C -->|Applies to| E[TreeDataProvider]
 	C -->|Applies to| F[Preview/Open Controller]
 	C -->|Applies to| G[Sync Module]
-	C -->|Applies to| H[Wiki Site]
+	C -->|Applies to| H[Docs Reader]
 ```
 
 This diagram shows how user settings are read and applied by the Settings Manager to all major modules.

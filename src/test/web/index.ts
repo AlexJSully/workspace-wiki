@@ -45,11 +45,11 @@ test('registers its commands', async () => {
 		'workspace-wiki.openMarkdown',
 		'workspace-wiki.openEditor',
 		'workspace-wiki.refresh',
-		'workspace-wiki.openSite',
-		'workspace-wiki.openInSite',
+		'workspace-wiki.openDocsReader',
+		'workspace-wiki.openInDocsReader',
 		'workspace-wiki.openSource',
-		'workspace-wiki.site.openInNewTab',
-		'workspace-wiki.site.openLinkIntegrated',
+		'workspace-wiki.docsReader.openInNewTab',
+		'workspace-wiki.docsReader.openLinkIntegrated',
 	]) {
 		ok(commands.includes(command), `Command ${command} should be registered`);
 	}
@@ -130,23 +130,23 @@ test('discovers and applies .gitignore rules', async () => {
 	);
 });
 
-test('opens the Wiki Site in a webview tab', async () => {
-	const isSiteTab = (tab: vscode.Tab) =>
-		tab.input instanceof vscode.TabInputWebview && tab.input.viewType.endsWith('workspaceWiki.site');
-	const siteTabs = () => vscode.window.tabGroups.all.flatMap((group) => group.tabs).filter(isSiteTab);
+test('opens the Docs Reader in a webview tab', async () => {
+	const isReaderTab = (tab: vscode.Tab) =>
+		tab.input instanceof vscode.TabInputWebview && tab.input.viewType.endsWith('workspaceWiki.docsReader');
+	const readerTabs = () => vscode.window.tabGroups.all.flatMap((group) => group.tabs).filter(isReaderTab);
 
-	// Open the site.
-	await vscode.commands.executeCommand('workspace-wiki.openSite');
+	// Open the Docs Reader.
+	await vscode.commands.executeCommand('workspace-wiki.openDocsReader');
 
 	// The tab appears once the workbench has created the panel, which is not synchronous with the command.
 	const deadline = Date.now() + 10_000;
-	while (siteTabs().length === 0 && Date.now() < deadline) {
+	while (readerTabs().length === 0 && Date.now() < deadline) {
 		await new Promise((resolve) => setTimeout(resolve, 100));
 	}
-	strictEqual(siteTabs().length, 1, 'The Wiki Site should open in one webview tab');
+	strictEqual(readerTabs().length, 1, 'The Docs Reader should open in one webview tab');
 
 	// Close it, so the next test starts without it.
-	await vscode.window.tabGroups.close(siteTabs());
+	await vscode.window.tabGroups.close(readerTabs());
 });
 
 /**

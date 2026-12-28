@@ -1,6 +1,6 @@
 import { OPEN_MARKDOWN_COMMAND, handleFileClick, openInEditor, openInPreview, openMarkdown } from '@controllers';
-import { WikiSiteManager, registerSiteCommands } from '@site';
-import { ExternalSites, OPEN_SOURCE_COMMAND } from '@sources';
+import { DocsReaderManager, registerReaderCommands } from '@docsReader';
+import { ExternalReaders, OPEN_SOURCE_COMMAND } from '@sources';
 import { WikiTreeSource, WorkspaceWikiTreeProvider } from '@tree';
 import { getFileExtension, getIncludeGlobs, syncOpenWithToSupportedExtensions } from '@utils';
 import * as vscode from 'vscode';
@@ -8,10 +8,10 @@ import * as vscode from 'vscode';
 /**
  * Starts the extension.
  *
- * Registers the Workspace Wiki view, the Wiki Site, and their commands, then wires the listeners that
+ * Registers the Workspace Wiki view, the Docs Reader, and their commands, then wires the listeners that
  * keep both current: active-editor changes drive auto-reveal, any `workspaceWiki` setting change
- * re-syncs `openWith` and refreshes the tree and site, a workspace folder added or removed or trust
- * granted refreshes them too, and a saved document re-renders in any site tab showing it. Every disposable is
+ * re-syncs `openWith` and refreshes the tree and Docs Reader, a workspace folder added or removed or trust
+ * granted refreshes them too, and a saved document re-renders in any Docs Reader tab showing it. Every disposable is
  * pushed onto the context.
  *
  * @param context The extension context whose subscriptions receive each disposable
@@ -40,11 +40,11 @@ export function activate(context: vscode.ExtensionContext) {
 		showCollapseAll: true,
 	});
 
-	// The Wiki Site renders the same documents the tree shows, as a browsable docs site.
-	const siteManager = new WikiSiteManager(context.extensionUri, vscode.workspace, treeSource, log);
+	// The Docs Reader renders the same documents the tree shows, with navigation and search.
+	const readerManager = new DocsReaderManager(context.extensionUri, vscode.workspace, treeSource, log);
 
-	// Repositories and folders other than the workspace each get a site of their own.
-	const externalSites = new ExternalSites(context, log);
+	// Repositories and folders other than the workspace each get a Docs Reader of their own.
+	const externalReaders = new ExternalReaders(context, log);
 
 	// Sync functionality: reveal active file in tree
 	let revealTimeout: ReturnType<typeof setTimeout> | undefined;
@@ -132,34 +132,34 @@ export function activate(context: vscode.ExtensionContext) {
 
 	const refresh = () => {
 		treeProvider.refresh();
-		siteManager.refresh();
+		readerManager.refresh();
 	};
 
 	const refreshCommand = vscode.commands.registerCommand('workspace-wiki.refresh', () => {
 		refresh();
-		externalSites.refresh(true);
+		externalReaders.refresh(true);
 	});
 
-	const openSiteCommand = vscode.commands.registerCommand('workspace-wiki.openSite', () => {
-		siteManager.open();
+	const openReaderCommand = vscode.commands.registerCommand('workspace-wiki.openDocsReader', () => {
+		readerManager.open();
 	});
 
 	// Passes nothing on, so whoever runs the command cannot choose what it opens.
-	const openSourceCommand = vscode.commands.registerCommand(OPEN_SOURCE_COMMAND, () => externalSites.open());
+	const openSourceCommand = vscode.commands.registerCommand(OPEN_SOURCE_COMMAND, () => externalReaders.open());
 
 	// Takes a tree item from the sidebar's context menu, or a bare URI from another caller.
-	const openInSiteCommand = vscode.commands.registerCommand('workspace-wiki.openInSite', (item) => {
+	const openInReaderCommand = vscode.commands.registerCommand('workspace-wiki.openInDocsReader', (item) => {
 		const uri = item?.treeNode?.uri ?? (typeof item?.scheme === 'string' ? item : undefined);
-		siteManager.open(uri);
+		readerManager.open(uri);
 	});
 
-	// The Wiki Site's right-click menu, acting on the page or link the element right-clicked names.
-	const siteContextCommands = registerSiteCommands(siteManager, (site) => externalSites.find(site));
+	// The Docs Reader's right-click menu, acting on the page or link the element right-clicked names.
+	const readerContextCommands = registerReaderCommands(readerManager, (reader) => externalReaders.find(reader));
 
-	// A saved document re-renders in any site tab showing it, and its search text is re-read.
+	// A saved document re-renders in any Docs Reader tab showing it, and its search text is re-read.
 	const saveListener = vscode.workspace.onDidSaveTextDocument((document) => {
-		void siteManager.handleSave(document.uri);
-		void externalSites.handleSave(document.uri);
+		void readerManager.handleSave(document.uri);
+		void externalReaders.handleSave(document.uri);
 	});
 
 	// Listen for active editor changes
@@ -173,7 +173,7 @@ export function activate(context: vscode.ExtensionContext) {
 		if (event.affectsConfiguration('workspaceWiki')) {
 			syncOpenWithToSupportedExtensions();
 			refresh();
-			externalSites.refresh(false);
+			externalReaders.refresh(false);
 		}
 	});
 
@@ -213,12 +213,12 @@ export function activate(context: vscode.ExtensionContext) {
 		treeVisibilityListener,
 		initialRevealListener,
 		{ dispose: () => clearTimeout(revealTimeout) },
-		siteManager,
-		externalSites,
-		openSiteCommand,
+		readerManager,
+		externalReaders,
+		openReaderCommand,
 		openSourceCommand,
-		openInSiteCommand,
-		...siteContextCommands,
+		openInReaderCommand,
+		...readerContextCommands,
 		saveListener,
 	);
 }

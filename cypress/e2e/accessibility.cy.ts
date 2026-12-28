@@ -55,14 +55,14 @@ describe('Accessibility', () => {
 	describe('axe', () => {
 		looks.forEach(({ theme, vscode }) => {
 			it(`has no violations on a page in the ${theme} theme over a ${vscode} VS Code theme`, () => {
-				cy.openSite({ theme, vscode, page: 'docs/architecture.md' });
+				cy.openReader({ theme, vscode, page: 'docs/architecture.md' });
 				cy.get('pre.mermaid.mermaid-rendered', { timeout: 15000 }).should('exist');
 				cy.a11yCheck();
 			});
 
 			it(`has no violations on code, tables, and open suggestions in the ${theme} theme over a ${vscode} VS Code theme`, () => {
 				// Show every kind of code, a table, and a diagram that cannot be drawn.
-				cy.openSite({ theme, vscode });
+				cy.openReader({ theme, vscode });
 				cy.showMarkdown(`${EVERY_TOKEN}\n\`\`\`mermaid\nnot a diagram\n\`\`\`\n`);
 				cy.get('.mermaid-error', { timeout: 15000 }).should('exist');
 
@@ -79,7 +79,7 @@ describe('Accessibility', () => {
 			it(`has no violations in a ${width}px window with the outline and navigation open`, () => {
 				// Open the outline.
 				cy.viewport(width, 800);
-				cy.openSite({ page: 'docs/architecture.md' });
+				cy.openReader({ page: 'docs/architecture.md' });
 				cy.get(`${byTestId('toc')} summary`).click();
 				cy.get('.toc-link').first().should('be.visible');
 
@@ -93,14 +93,14 @@ describe('Accessibility', () => {
 		});
 
 		it('has no violations on the search results', () => {
-			cy.openSite();
+			cy.openReader();
 			cy.get(byTestId('search-input')).type('scanner{enter}');
 			cy.get(byTestId('search-result')).should('exist');
 			cy.a11yCheck();
 		});
 
 		it('has no violations on the landing page', () => {
-			cy.openSite({ fixture: 'noReadme' });
+			cy.openReader({ fixture: 'noReadme' });
 			cy.get(byTestId('landing')).should('exist');
 			cy.a11yCheck();
 		});
@@ -108,14 +108,14 @@ describe('Accessibility', () => {
 
 	describe('focus', () => {
 		it('moves to the title of the page a link in the page opens', () => {
-			cy.openSite();
+			cy.openReader();
 			cy.contains('.page-body a', 'getting started').focus().click();
 			cy.get(byTestId('page-title')).should('have.text', 'Getting Started').and('have.focus');
 		});
 
 		it('moves to the title of the page a search result opens', () => {
 			// Search and open the first result.
-			cy.openSite();
+			cy.openReader();
 			cy.get(byTestId('search-input')).type('node.js{enter}');
 			cy.get('.result-title').first().focus().click();
 
@@ -124,7 +124,7 @@ describe('Accessibility', () => {
 		});
 
 		it('moves to the title of the home page from the breadcrumbs', () => {
-			cy.openSite({ page: 'docs/architecture.md' });
+			cy.openReader({ page: 'docs/architecture.md' });
 			cy.get(`${byTestId('breadcrumbs')} a`)
 				.focus()
 				.click();
@@ -133,7 +133,7 @@ describe('Accessibility', () => {
 
 		it('stays in the page when a save renders it again', () => {
 			// Focus a link in the page.
-			cy.openSite();
+			cy.openReader();
 			cy.contains('.page-body a', 'getting started').focus();
 
 			// A save removes that link, so the title takes the focus.
@@ -141,9 +141,9 @@ describe('Accessibility', () => {
 			cy.get(byTestId('page-title')).should('have.text', 'Saved').and('have.focus');
 		});
 
-		it('is not taken from an editor beside the site when a save renders the page again', () => {
+		it('is not taken from an editor beside the Docs Reader when a save renders the page again', () => {
 			// Focus a link, then have the window lose the focus to an editor.
-			cy.openSite();
+			cy.openReader();
 			cy.contains('.page-body a', 'getting started').focus();
 			cy.document().then((doc) => cy.stub(doc, 'hasFocus').returns(false));
 
@@ -153,7 +153,7 @@ describe('Accessibility', () => {
 		});
 
 		it('stays on the navigation entry that opens a page', () => {
-			cy.openSite();
+			cy.openReader();
 			cy.contains(byTestId('nav-link'), 'Getting Started').focus().click();
 			cy.get(byTestId('page-title')).should('have.text', 'Getting Started');
 			cy.contains(byTestId('nav-link'), 'Getting Started').should('have.focus');
@@ -164,7 +164,7 @@ describe('Accessibility', () => {
 			{ from: 'the page', link: '.page-body a:contains("Jump to install")' },
 		].forEach(({ from, link }) => {
 			it(`moves to the heading an anchor link in ${from} names`, () => {
-				cy.openSite();
+				cy.openReader();
 				cy.get(link).focus().click();
 				cy.get('#install').should('have.focus');
 			});
@@ -172,7 +172,7 @@ describe('Accessibility', () => {
 
 		it('moves to a bare anchor, which cannot take the focus on its own', () => {
 			// Show a page with a link to an anchor that holds no text.
-			cy.openSite();
+			cy.openReader();
 			cy.showMarkdown('# Anchors\n\n[To the spot](#spot)\n\n<a id="spot"></a>The spot\n');
 
 			// Follow the link.
@@ -182,7 +182,7 @@ describe('Accessibility', () => {
 
 		it('moves from the outline to the title of the page that replaces its page', () => {
 			// Visit a second page and focus its outline.
-			cy.openSite();
+			cy.openReader();
 			cy.contains(byTestId('nav-link'), 'Getting Started').click();
 			cy.contains('.toc-link', 'First run').focus().type('{alt}{leftArrow}');
 
@@ -191,21 +191,21 @@ describe('Accessibility', () => {
 		});
 
 		it('moves to the title of the page a suggestion opens', () => {
-			cy.openSite();
+			cy.openReader();
 			cy.get(byTestId('search-input')).type('getting');
 			cy.get('.suggestion-link').first().click();
 			cy.get(byTestId('page-title')).should('have.text', 'Getting Started').and('have.focus');
 		});
 
 		it('moves to the heading a link to another page names', () => {
-			cy.openSite();
+			cy.openReader();
 			cy.contains('.page-body a', 'Architecture overview').focus().click();
 			cy.get('#overview').should('have.focus');
 		});
 
 		it('moves to the page body when loading the media removes the warning', () => {
 			// Press the button in the warning, which removes them both.
-			cy.openSite({ source: 'repository', page: 'docs/architecture.md' });
+			cy.openReader({ source: 'repository', page: 'docs/architecture.md' });
 			cy.get(byTestId('load-media')).focus().click();
 
 			// The focus is on what the warning was about.
@@ -214,7 +214,7 @@ describe('Accessibility', () => {
 
 		it('moves to the other history button when the one used turns itself off', () => {
 			// Visit a second page, so there is one page to go back to.
-			cy.openSite();
+			cy.openReader();
 			cy.contains(byTestId('nav-link'), 'Getting Started').click();
 
 			// Going back turns the back button off and moves the focus to the forward button.
@@ -232,7 +232,7 @@ describe('Accessibility', () => {
 			it(`returns to the toggle of the narrow navigation when ${action}`, () => {
 				// Open the navigation of a narrow window and focus a page in it.
 				cy.viewport(600, 800);
-				cy.openSite();
+				cy.openReader();
 				cy.get(byTestId('nav-toggle')).click();
 				cy.contains(byTestId('nav-link'), 'Getting Started').focus().should('have.focus');
 
@@ -248,7 +248,7 @@ describe('Accessibility', () => {
 		it('keeps the navigation toggle a Tab stop after a page is chosen in a window made wide', () => {
 			// Open the navigation in a narrow window, then widen the window.
 			cy.viewport(600, 800);
-			cy.openSite();
+			cy.openReader();
 			cy.get(byTestId('nav-toggle')).click();
 			cy.viewport(1280, 800);
 
@@ -263,7 +263,7 @@ describe('Accessibility', () => {
 
 		it('skips the navigation with the first Tab stop', () => {
 			// Wait for the page.
-			cy.openSite({ page: 'docs/architecture.md' });
+			cy.openReader({ page: 'docs/architecture.md' });
 			cy.get(byTestId('page-title')).should('have.text', 'Architecture');
 
 			// Press Tab once, then follow the link it reaches.
@@ -276,7 +276,7 @@ describe('Accessibility', () => {
 
 		it('brings the title back into view when skipping to it from further down the page', () => {
 			// Scroll to the end of a page.
-			cy.openSite({ page: 'docs/architecture.md' });
+			cy.openReader({ page: 'docs/architecture.md' });
 			cy.get(byTestId('page-title')).should('have.text', 'Architecture');
 			cy.get(byTestId('main')).scrollTo('bottom');
 
@@ -295,7 +295,7 @@ describe('Accessibility', () => {
 		});
 
 		it('shows a white ring on the teal header', () => {
-			cy.openSite({ theme: 'lagoon' });
+			cy.openReader({ theme: 'lagoon' });
 			cy.get(byTestId('brand'))
 				.focus()
 				.should('have.css', 'outline-color', 'rgb(255, 255, 255)')
@@ -305,7 +305,7 @@ describe('Accessibility', () => {
 
 		it('stops at a diagram only when it holds a link', () => {
 			// Show one diagram without a link and one with a link.
-			cy.openSite();
+			cy.openReader();
 			cy.showMarkdown(
 				[
 					'# Diagrams',
@@ -324,7 +324,7 @@ describe('Accessibility', () => {
 	describe('names, roles, and announcements', () => {
 		it('makes code and tables a named Tab stop only while they scroll', () => {
 			// Show code and a table wider than the page.
-			cy.openSite();
+			cy.openReader();
 			cy.showMarkdown(EVERY_TOKEN);
 
 			// Each one that scrolls is a Tab stop with a name.
@@ -349,7 +349,7 @@ describe('Accessibility', () => {
 
 		it('makes code a Tab stop when a wider font makes it scroll', () => {
 			// Show code that fits.
-			cy.openSite();
+			cy.openReader();
 			cy.showMarkdown('# Code\n\n```ts\nexport const answer = 42;\n```\n');
 			cy.get('.code-block').should('not.have.attr', 'tabindex');
 
@@ -362,7 +362,7 @@ describe('Accessibility', () => {
 			// Show two text drawings that have a role and a name, one of them too wide for the page.
 			const drawing = (id: string, text: string) =>
 				`<pre id="${id}" role="img" aria-label="Client and server">${text}</pre>`;
-			cy.openSite();
+			cy.openReader();
 			cy.showMarkdown(`# Drawings\n\n${drawing('fits', 'a')}\n\n${drawing('scrolls', 'a-'.repeat(300))}\n`);
 
 			// Only the wide one is a Tab stop.
@@ -377,7 +377,7 @@ describe('Accessibility', () => {
 
 		it('announces the page shown and names the document after it', () => {
 			// Open another page.
-			cy.openSite();
+			cy.openReader();
 			cy.contains(byTestId('nav-link'), 'Getting Started').click();
 
 			// A screen reader hears its title, which also names the document.
@@ -388,7 +388,7 @@ describe('Accessibility', () => {
 		it('announces the page shown when the last one had the same title', () => {
 			// Show a page and record what is announced after it.
 			const said: (string | null)[] = [];
-			cy.openSite();
+			cy.openReader();
 			cy.showMarkdown('# Getting Started\n', { title: 'Getting Started' });
 			cy.get('[role="status"]')
 				.should('have.text', 'Getting Started')
@@ -403,7 +403,7 @@ describe('Accessibility', () => {
 
 		it('announces how many pages a search found', () => {
 			// Search while the host is still reading files.
-			cy.openSite({ stream: '1' });
+			cy.openReader({ stream: '1' });
 			cy.get(byTestId('search-input')).type('scanner{enter}');
 			cy.get('[role="status"]').should('contain.text', 'The search index is still being built.');
 
@@ -421,7 +421,7 @@ describe('Accessibility', () => {
 		});
 
 		it('announces a page that cannot be shown', () => {
-			cy.openSite();
+			cy.openReader();
 			cy.hostSends({ type: 'goto', uri: `${ROOT}/missing.md` });
 			cy.get('[role="status"]').should(
 				'have.text',
@@ -431,7 +431,7 @@ describe('Accessibility', () => {
 
 		it('announces that media could not be loaded', () => {
 			// Show an outside page whose one image is missing.
-			cy.openSite({ source: 'repository' });
+			cy.openReader({ source: 'repository' });
 			cy.showMarkdown('# Media\n\n![Gone](gone.png)\n', { external: true });
 
 			// Ask for the image.
@@ -442,7 +442,7 @@ describe('Accessibility', () => {
 		it('marks the heading being read in the outline for a screen reader', () => {
 			// Use a short window, so each heading can reach the top.
 			cy.viewport(1280, 400);
-			cy.openSite({ page: 'docs/architecture.md' });
+			cy.openReader({ page: 'docs/architecture.md' });
 
 			// Go to each heading, and only its entry is marked.
 			['Overview', 'Scanner'].forEach((heading) => {
@@ -460,7 +460,7 @@ describe('Accessibility', () => {
 			it(`keeps the history buttons and the outline in a ${width}px window, without scrolling sideways`, () => {
 				// The outline starts closed above the page.
 				cy.viewport(width, 400);
-				cy.openSite({ page: 'docs/architecture.md' });
+				cy.openReader({ page: 'docs/architecture.md' });
 				cy.get(byTestId('history-back')).should('be.visible');
 				cy.get(`${byTestId('toc')} details`).should('not.have.attr', 'open');
 
@@ -482,7 +482,7 @@ describe('Accessibility', () => {
 
 		it('places the outline after the page when it is beside it, and before the page when it is above it', () => {
 			// A wide window has the outline beside the page.
-			cy.openSite({ page: 'docs/architecture.md' });
+			cy.openReader({ page: 'docs/architecture.md' });
 			cy.get(byTestId('toc')).prev().should('have.attr', 'data-testid', 'main');
 
 			// A narrower one has it closed above the page.
@@ -499,7 +499,7 @@ describe('Accessibility', () => {
 		it('scrolls to the suggestion the arrow keys select', () => {
 			// Select the last suggestion of a list too long for the window.
 			cy.viewport(640, 300);
-			cy.openSite();
+			cy.openReader();
 			cy.get(byTestId('search-input')).type('a{upArrow}');
 
 			// It is inside the visible part of the list.
@@ -514,7 +514,7 @@ describe('Accessibility', () => {
 		it('makes every small control at least 24 by 24 pixels', () => {
 			// Measure the breadcrumbs and the header.
 			cy.viewport(320, 800);
-			cy.openSite({ page: 'docs/architecture.md' });
+			cy.openReader({ page: 'docs/architecture.md' });
 			cy.get(`${byTestId('breadcrumbs')} a`).should(expectTargetSize);
 			cy.get(byTestId('nav-toggle')).should(expectTargetSize);
 			cy.get(byTestId('history-back')).should(expectTargetSize);
@@ -544,7 +544,7 @@ describe('Accessibility', () => {
 		it('keeps its marks and draws diagrams for the background in forced colours', () => {
 			// Turn on forced colours with a dark background.
 			emulateMedia({ 'forced-colors': 'active', 'prefers-color-scheme': 'dark' });
-			cy.openSite({ page: 'docs/architecture.md' });
+			cy.openReader({ page: 'docs/architecture.md' });
 			cy.window().should((win) => expect(win.matchMedia('(forced-colors: active)').matches).to.equal(true));
 
 			// The lines of a diagram are light.
@@ -574,7 +574,7 @@ describe('Accessibility', () => {
 			it(`stops every animation when ${source} asks for reduced motion`, () => {
 				// Ask for reduced motion, then show a diagram that asks to move.
 				emulateMedia(features);
-				cy.openSite();
+				cy.openReader();
 				cy.get('body').invoke('addClass', className);
 				cy.showMarkdown(animated);
 
@@ -589,7 +589,7 @@ describe('Accessibility', () => {
 
 		it('animates a diagram that asks for it otherwise, until VS Code asks for reduced motion', () => {
 			// The diagram and the highlight of a heading move.
-			cy.openSite();
+			cy.openReader();
 			cy.showMarkdown(animated);
 			cy.diagram().find('.flowchart-link').should('not.have.css', 'animation-name', 'none');
 			cy.get(byTestId('page-title'))

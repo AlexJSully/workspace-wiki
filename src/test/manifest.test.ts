@@ -1,7 +1,14 @@
+import { READER_VIEW_TYPE } from '@docsReader/protocol';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-/** The parts of `package.json` that decide what an untrusted workspace can set. */
+/** A command as a menu entry names it, and when the entry shows. */
+interface MenuEntry {
+	command: string;
+	when?: string;
+}
+
+/** The parts of `package.json` these tests read. */
 interface Manifest {
 	capabilities: {
 		untrustedWorkspaces: {
@@ -10,7 +17,11 @@ interface Manifest {
 			restrictedConfigurations?: string[];
 		};
 	};
-	contributes: { configuration: { properties: Record<string, { scope?: string }> } };
+	contributes: {
+		commands: { command: string; title: string }[];
+		menus: Record<string, MenuEntry[]>;
+		configuration: { properties: Record<string, { scope?: string }> };
+	};
 }
 
 describe('package.json', () => {
@@ -24,7 +35,7 @@ describe('package.json', () => {
 	});
 
 	it('withholds the stylesheets an untrusted workspace names', () => {
-		expect(restrictedConfigurations).toContain('workspaceWiki.site.customCss');
+		expect(restrictedConfigurations).toContain('workspaceWiki.docsReader.customCss');
 	});
 
 	// VS Code reports a dev container's settings as the user's own, except for `application` settings.
@@ -37,5 +48,42 @@ describe('package.json', () => {
 		const declared = Object.keys(manifest.contributes.configuration.properties);
 
 		expect(declared).toEqual(expect.arrayContaining(restrictedConfigurations ?? []));
+	});
+
+	it.each([
+		{ command: 'workspace-wiki.openDocsReader', title: 'Open Docs Reader' },
+		{ command: 'workspace-wiki.openInDocsReader', title: 'Open in Docs Reader' },
+		{ command: 'workspace-wiki.openSource', title: 'Open Docs Reader for a Repository or Folder…' },
+	])('titles $command "$title"', ({ command, title }) => {
+		expect(manifest.contributes.commands).toContainEqual(expect.objectContaining({ command, title }));
+	});
+
+	it('declares every Docs Reader setting the code reads', () => {
+		const declared = Object.keys(manifest.contributes.configuration.properties);
+
+		expect(declared.filter((key) => key.startsWith('workspaceWiki.docsReader.')).sort()).toEqual([
+			'workspaceWiki.docsReader.customCss',
+			'workspaceWiki.docsReader.logo',
+			'workspaceWiki.docsReader.openOtherSources',
+			'workspaceWiki.docsReader.searchShortcut',
+			'workspaceWiki.docsReader.theme',
+		]);
+	});
+
+	it('does not call the Docs Reader a site', () => {
+		expect(JSON.stringify(manifest)).not.toMatch(/\bsites?\b|site(?=[A-Z.])|Site/);
+	});
+
+	// VS Code hides a menu entry whose command, view, or setting does not exist, and reports nothing.
+	it('names only commands, webviews, and settings that exist in its menus', () => {
+		const { commands, menus, configuration } = manifest.contributes;
+		const entries = Object.values(menus).flat();
+		const named = (pattern: RegExp) =>
+			entries.flatMap(({ when = '' }) => [...when.matchAll(pattern)].map(([, name]) => name));
+
+		const declared = commands.map(({ command }) => command);
+		expect(entries.map(({ command }) => command).filter((command) => !declared.includes(command))).toEqual([]);
+		expect(new Set(named(/webviewId == '([^']+)'/g))).toEqual(new Set([READER_VIEW_TYPE]));
+		expect(Object.keys(configuration.properties)).toEqual(expect.arrayContaining(named(/config\.([\w.]+)/g)));
 	});
 });

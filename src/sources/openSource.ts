@@ -1,5 +1,5 @@
-import { WikiSiteManager } from '@site/sitePanel';
-import { showFailure } from '@site/siteTab';
+import { DocsReaderManager } from '@docsReader/readerPanel';
+import { showFailure } from '@docsReader/readerTab';
 import { WikiTreeSource } from '@tree/wikiTreeSource';
 import { canOpenOtherSources, getFileName, withoutLinks } from '@utils';
 import * as vscode from 'vscode';
@@ -9,7 +9,7 @@ import { openRepository } from './githubSource';
 import { type ListedWorkspace, type OpenProgress, createListedWorkspace } from './listedWorkspace';
 import { type RepositorySpec, formatRepository, parseRepository } from './repositorySpec';
 
-/** Command that asks for a repository or folder and opens the site for it. */
+/** Command that asks for a repository or folder and opens the Docs Reader for it. */
 export const OPEN_SOURCE_COMMAND = 'workspace-wiki.openSource';
 
 /** Where the recent sources are kept, on this machine only. */
@@ -77,7 +77,7 @@ function findProblem(text: string): string | undefined {
  */
 async function askForAddress(): Promise<Target | undefined> {
 	const text = await vscode.window.showInputBox({
-		title: 'Open Wiki Site for a Repository',
+		title: 'Open Docs Reader for a Repository',
 		prompt: 'A public GitHub repository: owner/name, owner/name@branch, owner/name/folder, or its address.',
 		placeHolder: 'owner/name',
 		ignoreFocusOut: true,
@@ -93,8 +93,8 @@ async function askForAddress(): Promise<Target | undefined> {
  */
 async function askForFolder(): Promise<Target | undefined> {
 	const chosen = await vscode.window.showOpenDialog({
-		title: 'Open Wiki Site for a Folder',
-		openLabel: 'Open Wiki Site',
+		title: 'Open Docs Reader for a Folder',
+		openLabel: 'Open Docs Reader',
 		canSelectFiles: false,
 		canSelectFolders: true,
 		canSelectMany: false,
@@ -121,10 +121,10 @@ async function confirmRepository(spec: RepositorySpec): Promise<boolean> {
 	return choice === open;
 }
 
-/** The sites open for repositories and folders other than the workspace, each with its own manager. */
-export class ExternalSites implements vscode.Disposable {
-	/** The open sites by the URI of their root. */
-	private readonly sites = new Map<string, { workspace: ListedWorkspace; manager: WikiSiteManager }>();
+/** The Docs Readers open for repositories and folders other than the workspace, each with its own manager. */
+export class ExternalReaders implements vscode.Disposable {
+	/** The open Docs Readers by the URI of their root. */
+	private readonly readers = new Map<string, { workspace: ListedWorkspace; manager: DocsReaderManager }>();
 
 	/**
 	 * @param context The extension's context, which keeps the recent sources
@@ -141,20 +141,20 @@ export class ExternalSites implements vscode.Disposable {
 	 * @param id The URI of its root
 	 * @returns The manager, or undefined when that source is not open
 	 */
-	find(id: string): WikiSiteManager | undefined {
-		return this.sites.get(id)?.manager;
+	find(id: string): DocsReaderManager | undefined {
+		return this.readers.get(id)?.manager;
 	}
 
-	/** Asks the user for a repository or folder and opens the site for it. */
+	/** Asks the user for a repository or folder and opens the Docs Reader for it. */
 	async open(): Promise<void> {
 		if (!canOpenOtherSources()) {
 			void vscode.window.showInformationMessage(
-				'Opening the wiki site for other repositories and folders is turned off by the “Workspace Wiki › Site: Open Other Sources” setting.',
+				'Opening the Docs Reader for other repositories and folders is turned off by the “Workspace Wiki › Docs Reader: Open Other Sources” setting.',
 			);
 			return;
 		}
 		const choice = await vscode.window.showQuickPick(this.listChoices(), {
-			title: 'Open Wiki Site for a Repository or Folder',
+			title: 'Open Docs Reader for a Repository or Folder',
 			placeHolder: 'Choose what to open',
 		});
 		const target = await choice?.choose();
@@ -164,7 +164,7 @@ export class ExternalSites implements vscode.Disposable {
 	}
 
 	/**
-	 * Loads every open site again, or closes them all when the setting that allows them is off.
+	 * Loads every open Docs Reader again, or closes them all when the setting that allows them is off.
 	 *
 	 * @param relistRepositories Whether to ask GitHub for the files of every repository again, rather than
 	 * only of those whose listing left out a folder the settings now show; folders always are listed again
@@ -174,7 +174,7 @@ export class ExternalSites implements vscode.Disposable {
 			this.dispose();
 			return;
 		}
-		for (const { workspace, manager } of this.sites.values()) {
+		for (const { workspace, manager } of this.readers.values()) {
 			if (relistRepositories || !workspace.external.repository) {
 				workspace.relist();
 			} else {
@@ -185,17 +185,17 @@ export class ExternalSites implements vscode.Disposable {
 	}
 
 	/**
-	 * Keeps the open sites current after a document is saved.
+	 * Keeps the open Docs Readers current after a document is saved.
 	 *
 	 * @param uri The saved document
 	 */
 	async handleSave(uri: vscode.Uri): Promise<void> {
-		await Promise.all([...this.sites.values()].map(({ manager }) => manager.handleSave(uri)));
+		await Promise.all([...this.readers.values()].map(({ manager }) => manager.handleSave(uri)));
 	}
 
-	/** Closes every site. */
+	/** Closes every Docs Reader. */
 	dispose(): void {
-		[...this.sites.keys()].forEach((id) => this.close(id));
+		[...this.readers.keys()].forEach((id) => this.close(id));
 	}
 
 	private listChoices(): Choice[] {
@@ -238,7 +238,7 @@ export class ExternalSites implements vscode.Disposable {
 
 	private async openTarget(target: Target): Promise<void> {
 		const label = isFolder(target) ? getFileName(target.path) || target.path : formatRepository(target);
-		const opened = [...this.sites.values()].find(({ workspace: { external } }) =>
+		const opened = [...this.readers.values()].find(({ workspace: { external } }) =>
 			isFolder(target)
 				? external.root.toString() === target.toString()
 				: external.repository && external.name === label,
@@ -287,23 +287,23 @@ export class ExternalSites implements vscode.Disposable {
 		}
 	}
 
-	/** Opens the site for a listed source, or reveals the one a differently written address already opened. */
+	/** Opens the Docs Reader for a listed source, or reveals the one a differently written address already opened. */
 	private show(workspace: ListedWorkspace): void {
 		const id = workspace.external.root.toString();
 		let manager = this.find(id);
 		if (!manager) {
 			const source = new WikiTreeSource(workspace, this.log);
-			manager = new WikiSiteManager(this.context.extensionUri, workspace, source, this.log);
+			manager = new DocsReaderManager(this.context.extensionUri, workspace, source, this.log);
 			manager.onEmpty = () => this.close(id);
-			this.sites.set(id, { workspace, manager });
+			this.readers.set(id, { workspace, manager });
 		}
 		manager.open();
 	}
 
-	/** Forgets a site and everything read for it. Closing its tabs calls this again, when it is already gone. */
+	/** Forgets a Docs Reader and everything read for it. Closing its tabs calls this again, when it is already gone. */
 	private close(id: string): void {
 		const manager = this.find(id);
-		this.sites.delete(id);
+		this.readers.delete(id);
 		manager?.dispose();
 	}
 

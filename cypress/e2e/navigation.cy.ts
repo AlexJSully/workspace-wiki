@@ -13,7 +13,7 @@ function usePlatform(platform: string): void {
 
 describe('Navigation', () => {
 	it('lists the tree in the order the sidebar uses, with folders collapsed', () => {
-		cy.openSite();
+		cy.openReader();
 		cy.get(`${byTestId('nav')} > .nav-list > .nav-item`).should('have.length', 4);
 		cy.get(`${byTestId('nav')} > .nav-list > .nav-item`)
 			.then((items) => [...items].map((item) => item.querySelector('.nav-label')?.textContent))
@@ -22,9 +22,9 @@ describe('Navigation', () => {
 	});
 
 	it('opens on the root README as the home page', () => {
-		cy.openSite();
+		cy.openReader();
 
-		// The site asks the host for the README and shows it.
+		// The Docs Reader asks the host for the README and shows it.
 		cy.hostReceived('navigate').should('deep.equal', [{ type: 'navigate', uri: `${ROOT}/README.md` }]);
 		cy.get(byTestId('page-title')).should('have.text', 'Atlas Docs');
 
@@ -35,7 +35,7 @@ describe('Navigation', () => {
 
 	it('expands a folder and opens a page from it, with breadcrumbs', () => {
 		// Open a folder, then a page in it.
-		cy.openSite();
+		cy.openReader();
 		cy.contains(byTestId('nav-folder'), 'Docs').click().should('have.attr', 'aria-expanded', 'true');
 		cy.contains(byTestId('nav-link'), 'Architecture').click();
 
@@ -53,14 +53,14 @@ describe('Navigation', () => {
 	});
 
 	it('collapses an open folder again', () => {
-		cy.openSite();
+		cy.openReader();
 		cy.contains(byTestId('nav-folder'), 'Src').click().click().should('have.attr', 'aria-expanded', 'false');
 		cy.contains(byTestId('nav-link'), 'Doc').should('not.be.visible');
 	});
 
 	it('goes back and forward through visited pages', () => {
 		// Start on the home page, with no history to go back to.
-		cy.openSite();
+		cy.openReader();
 		cy.get(byTestId('history-back')).should('be.disabled');
 
 		// Visit a second page.
@@ -86,7 +86,7 @@ describe('Navigation', () => {
 	].forEach(({ platform, does, opened }) => {
 		it(`${does} while typing a search on ${platform}`, () => {
 			// Visit three pages and go back one, so there is history on both sides.
-			cy.openSite();
+			cy.openReader();
 			usePlatform(platform);
 			cy.contains(byTestId('nav-link'), 'Getting Started').click();
 			cy.get(byTestId('brand')).click();
@@ -107,7 +107,7 @@ describe('Navigation', () => {
 
 	it('goes back from the results of a search, even where Alt+Arrow belongs to the search field', () => {
 		// Search, which moves the focus out of the field and onto the results.
-		cy.openSite();
+		cy.openReader();
 		usePlatform('MacIntel');
 		cy.get(byTestId('search-input')).type('scanner{enter}');
 
@@ -116,8 +116,8 @@ describe('Navigation', () => {
 		cy.get(byTestId('page-title')).should('have.text', 'Atlas Docs');
 	});
 
-	it('opens on the page "Open in Wiki Site" names and expands its folder', () => {
-		cy.openSite({ page: 'src/doc.go' });
+	it('opens on the page "Open in Docs Reader" names and expands its folder', () => {
+		cy.openReader({ page: 'src/doc.go' });
 
 		// The page named is shown.
 		cy.get(byTestId('page-title')).should('have.text', 'Doc');
@@ -129,17 +129,17 @@ describe('Navigation', () => {
 
 	it('moves to a page the host sends it to', () => {
 		// Wait for the home page.
-		cy.openSite();
+		cy.openReader();
 		cy.get(byTestId('page-title')).should('have.text', 'Atlas Docs');
 
-		// Have the host send the site to another page.
+		// Have the host send the Docs Reader to another page.
 		cy.hostSends({ type: 'goto', uri: `${ROOT}/getting-started.md` });
 		cy.get(byTestId('page-title')).should('have.text', 'Getting Started');
 	});
 
 	it('lists the top-level sections when there is no README', () => {
 		// The landing page lists each section, and one is opened.
-		cy.openSite({ fixture: 'noReadme' });
+		cy.openReader({ fixture: 'noReadme' });
 		cy.get(byTestId('landing')).within(() => {
 			cy.get('.page-title').should('have.text', 'Atlas');
 			cy.get('.landing-link').should('have.length', 3);
@@ -151,13 +151,13 @@ describe('Navigation', () => {
 	});
 
 	it('explains what to do when no documents are found', () => {
-		cy.openSite({ fixture: 'empty' });
+		cy.openReader({ fixture: 'empty' });
 		cy.get(byTestId('landing')).should('contain.text', 'No documents match your Workspace Wiki settings yet');
 		cy.get(byTestId('nav')).should('contain.text', 'No documents found.');
 	});
 
 	it('shows the host error for a page that cannot be read', () => {
-		cy.openSite();
+		cy.openReader();
 		cy.hostSends({ type: 'goto', uri: `${ROOT}/missing.md` });
 		cy.get(byTestId('page-error')).should('contain.text', 'This page is not part of the wiki.');
 	});
@@ -170,7 +170,7 @@ describe('Navigation', () => {
 		it(`fits a ${width}px window without scrolling sideways`, () => {
 			// Open a page with a diagram, which is as wide as it gets once drawn.
 			cy.viewport(width, 800);
-			cy.openSite({ page });
+			cy.openReader({ page });
 			cy.get('pre.mermaid.mermaid-rendered', { timeout: 15000 }).should('exist');
 
 			// Nothing is wider than the window.
@@ -184,7 +184,7 @@ describe('Navigation', () => {
 	it('collapses the navigation into a toggle on a narrow window', () => {
 		// A narrow window hides the navigation.
 		cy.viewport(600, 800);
-		cy.openSite();
+		cy.openReader();
 		cy.get(byTestId('nav')).should('not.be.visible');
 
 		// The toggle shows it.

@@ -25,9 +25,9 @@
 		"virtualWorkspaces": true,
 		"untrustedWorkspaces": {
 			"supported": "limited",
-			"description": "Custom Wiki Site stylesheets apply only once the workspace is trusted.",
+			"description": "Custom Docs Reader stylesheets apply only once the workspace is trusted.",
 			"restrictedConfigurations": [
-				"workspaceWiki.site.customCss"
+				"workspaceWiki.docsReader.customCss"
 			]
 		}
 	},
@@ -63,53 +63,53 @@
 				"icon": "$(refresh)"
 			},
 			{
-				"command": "workspace-wiki.openSite",
-				"title": "Open Wiki Site",
+				"command": "workspace-wiki.openDocsReader",
+				"title": "Open Docs Reader",
 				"category": "Workspace Wiki",
 				"icon": "$(book)"
 			},
 			{
 				"command": "workspace-wiki.openSource",
-				"title": "Open Wiki Site for a Repository or Folder…",
+				"title": "Open Docs Reader for a Repository or Folder…",
 				"category": "Workspace Wiki",
 				"icon": "$(repo)"
 			},
 			{
-				"command": "workspace-wiki.openInSite",
-				"title": "Open in Wiki Site",
+				"command": "workspace-wiki.openInDocsReader",
+				"title": "Open in Docs Reader",
 				"category": "Workspace Wiki",
 				"icon": "$(book)"
 			},
 			{
-				"command": "workspace-wiki.site.openInNewTab",
+				"command": "workspace-wiki.docsReader.openInNewTab",
 				"title": "Open in New Tab"
 			},
 			{
-				"command": "workspace-wiki.site.openToSide",
+				"command": "workspace-wiki.docsReader.openToSide",
 				"title": "Open to the Side"
 			},
 			{
-				"command": "workspace-wiki.site.openOriginal",
+				"command": "workspace-wiki.docsReader.openOriginal",
 				"title": "Open Original File"
 			},
 			{
-				"command": "workspace-wiki.site.editSource",
+				"command": "workspace-wiki.docsReader.editSource",
 				"title": "Edit Source"
 			},
 			{
-				"command": "workspace-wiki.site.copyPath",
+				"command": "workspace-wiki.docsReader.copyPath",
 				"title": "Copy Relative Path"
 			},
 			{
-				"command": "workspace-wiki.site.openLinkExternal",
+				"command": "workspace-wiki.docsReader.openLinkExternal",
 				"title": "Open in Default Browser"
 			},
 			{
-				"command": "workspace-wiki.site.openLinkIntegrated",
+				"command": "workspace-wiki.docsReader.openLinkIntegrated",
 				"title": "Open in Integrated Browser"
 			},
 			{
-				"command": "workspace-wiki.site.copyLink",
+				"command": "workspace-wiki.docsReader.copyLink",
 				"title": "Copy Link Address"
 			}
 		],
@@ -135,21 +135,21 @@
 					"group": "navigation@2"
 				},
 				{
-					"command": "workspace-wiki.openInSite",
+					"command": "workspace-wiki.openInDocsReader",
 					"when": "view == workspaceWiki && viewItem == file",
 					"group": "navigation@3"
 				}
 			],
 			"explorer/context": [
 				{
-					"command": "workspace-wiki.openInSite",
+					"command": "workspace-wiki.openInDocsReader",
 					"when": "!explorerResourceIsFolder && (resource in workspaceWiki.indexedFiles || (!workspaceWiki.indexedFiles && resourceLangId == markdown))",
 					"group": "navigation"
 				}
 			],
 			"editor/title/context": [
 				{
-					"command": "workspace-wiki.openInSite",
+					"command": "workspace-wiki.openInDocsReader",
 					"when": "resource in workspaceWiki.indexedFiles || (!workspaceWiki.indexedFiles && resourceLangId == markdown)",
 					"group": "navigation"
 				}
@@ -168,7 +168,7 @@
 			],
 			"view/title": [
 				{
-					"command": "workspace-wiki.openSite",
+					"command": "workspace-wiki.openDocsReader",
 					"when": "view == workspaceWiki",
 					"group": "navigation@1"
 				},
@@ -180,85 +180,85 @@
 			],
 			"webview/context": [
 				{
-					"command": "workspace-wiki.site.openInNewTab",
-					"when": "webviewId == 'workspaceWiki.site' && webviewSection == 'doc'",
+					"command": "workspace-wiki.docsReader.openInNewTab",
+					"when": "webviewId == 'workspaceWiki.docsReader' && webviewSection == 'doc'",
 					"group": "navigation@1"
 				},
 				{
-					"command": "workspace-wiki.site.openToSide",
-					"when": "webviewId == 'workspaceWiki.site' && webviewSection == 'doc'",
+					"command": "workspace-wiki.docsReader.openToSide",
+					"when": "webviewId == 'workspaceWiki.docsReader' && webviewSection == 'doc'",
 					"group": "navigation@2"
 				},
 				{
-					"command": "workspace-wiki.site.openOriginal",
-					"when": "webviewId == 'workspaceWiki.site' && webviewSection == 'doc'",
+					"command": "workspace-wiki.docsReader.openOriginal",
+					"when": "webviewId == 'workspaceWiki.docsReader' && webviewSection == 'doc'",
 					"group": "open@1"
 				},
 				{
-					"command": "workspace-wiki.site.editSource",
-					"when": "webviewId == 'workspaceWiki.site' && webviewSection == 'doc'",
+					"command": "workspace-wiki.docsReader.editSource",
+					"when": "webviewId == 'workspaceWiki.docsReader' && webviewSection == 'doc'",
 					"group": "open@2"
 				},
 				{
-					"command": "workspace-wiki.site.copyPath",
-					"when": "webviewId == 'workspaceWiki.site' && webviewSection == 'doc'",
+					"command": "workspace-wiki.docsReader.copyPath",
+					"when": "webviewId == 'workspaceWiki.docsReader' && webviewSection == 'doc'",
 					"group": "copy@1"
 				},
 				{
-					"command": "workspace-wiki.site.openLinkExternal",
-					"when": "webviewId == 'workspaceWiki.site' && webviewSection == 'external'",
+					"command": "workspace-wiki.docsReader.openLinkExternal",
+					"when": "webviewId == 'workspaceWiki.docsReader' && webviewSection == 'external'",
 					"group": "navigation@1"
 				},
 				{
-					"command": "workspace-wiki.site.openLinkIntegrated",
-					"when": "webviewId == 'workspaceWiki.site' && webviewSection == 'external'",
+					"command": "workspace-wiki.docsReader.openLinkIntegrated",
+					"when": "webviewId == 'workspaceWiki.docsReader' && webviewSection == 'external'",
 					"group": "navigation@2"
 				},
 				{
-					"command": "workspace-wiki.site.copyLink",
-					"when": "webviewId == 'workspaceWiki.site' && webviewSection == 'external'",
+					"command": "workspace-wiki.docsReader.copyLink",
+					"when": "webviewId == 'workspaceWiki.docsReader' && webviewSection == 'external'",
 					"group": "copy@1"
 				}
 			],
 			"commandPalette": [
 				{
 					"command": "workspace-wiki.openSource",
-					"when": "config.workspaceWiki.site.openOtherSources"
+					"when": "config.workspaceWiki.docsReader.openOtherSources"
 				},
 				{
-					"command": "workspace-wiki.openInSite",
+					"command": "workspace-wiki.openInDocsReader",
 					"when": "false"
 				},
 				{
-					"command": "workspace-wiki.site.openInNewTab",
+					"command": "workspace-wiki.docsReader.openInNewTab",
 					"when": "false"
 				},
 				{
-					"command": "workspace-wiki.site.openToSide",
+					"command": "workspace-wiki.docsReader.openToSide",
 					"when": "false"
 				},
 				{
-					"command": "workspace-wiki.site.openOriginal",
+					"command": "workspace-wiki.docsReader.openOriginal",
 					"when": "false"
 				},
 				{
-					"command": "workspace-wiki.site.editSource",
+					"command": "workspace-wiki.docsReader.editSource",
 					"when": "false"
 				},
 				{
-					"command": "workspace-wiki.site.copyPath",
+					"command": "workspace-wiki.docsReader.copyPath",
 					"when": "false"
 				},
 				{
-					"command": "workspace-wiki.site.openLinkExternal",
+					"command": "workspace-wiki.docsReader.openLinkExternal",
 					"when": "false"
 				},
 				{
-					"command": "workspace-wiki.site.openLinkIntegrated",
+					"command": "workspace-wiki.docsReader.openLinkIntegrated",
 					"when": "false"
 				},
 				{
-					"command": "workspace-wiki.site.copyLink",
+					"command": "workspace-wiki.docsReader.copyLink",
 					"when": "false"
 				}
 			]
@@ -382,7 +382,7 @@
 					"default": 500,
 					"description": "Delay in milliseconds before revealing the active file in the tree. Set to 0 for real-time reveal."
 				},
-				"workspaceWiki.site.theme": {
+				"workspaceWiki.docsReader.theme": {
 					"type": "string",
 					"enum": [
 						"vscode",
@@ -397,31 +397,31 @@
 						"Light, under a teal header bar."
 					],
 					"default": "vscode",
-					"description": "Look of the Wiki Site. High-contrast colour themes always use \"vscode\"."
+					"description": "Look of the Docs Reader. High-contrast colour themes always use \"vscode\"."
 				},
-				"workspaceWiki.site.customCss": {
+				"workspaceWiki.docsReader.customCss": {
 					"type": "array",
 					"default": [],
 					"items": {
 						"type": "string"
 					},
-					"description": "Stylesheets, as paths relative to the first workspace folder, loaded into the Wiki Site after its theme. Override the --wiki-* CSS variables on .wiki to restyle it (for example \".wiki { --wiki-accent: #8a3ffc; }\")."
+					"description": "Stylesheets, as paths relative to the first workspace folder, loaded into the Docs Reader after its theme. Override the --wiki-* CSS variables on .wiki to restyle it (for example \".wiki { --wiki-accent: #8a3ffc; }\")."
 				},
-				"workspaceWiki.site.logo": {
+				"workspaceWiki.docsReader.logo": {
 					"type": "string",
 					"default": "",
-					"description": "Image shown beside the workspace name in the Wiki Site header and used as its tab icon, as a path relative to the first workspace folder. Leave empty to use a favicon or logo found in the workspace. A tab can only show .svg, .png, .jpg, .gif or .webp images, so an .ico appears in the header only."
+					"description": "Image shown beside the workspace name in the Docs Reader header and used as its tab icon, as a path relative to the first workspace folder. Leave empty to use a favicon or logo found in the workspace. A tab can only show .svg, .png, .jpg, .gif or .webp images, so an .ico appears in the header only."
 				},
-				"workspaceWiki.site.searchShortcut": {
+				"workspaceWiki.docsReader.searchShortcut": {
 					"type": "boolean",
 					"default": true,
-					"description": "Move to the search field when / is pressed in the Wiki Site. Turn it off if speech input or a stray key press triggers it; Ctrl+K or Cmd+K still works."
+					"description": "Move to the search field when / is pressed in the Docs Reader. Turn it off if speech input or a stray key press triggers it; Ctrl+K or Cmd+K still works."
 				},
-				"workspaceWiki.site.openOtherSources": {
+				"workspaceWiki.docsReader.openOtherSources": {
 					"type": "boolean",
 					"default": true,
 					"scope": "application",
-					"description": "Allow \"Open Wiki Site for a Repository or Folder\", which shows a public GitHub repository or another folder in the Wiki Site. It reads from GitHub over the network, without signing in, only for repositories you open. Turn it off to remove the command and block every request."
+					"description": "Allow \"Open Docs Reader for a Repository or Folder\", which shows a public GitHub repository or another folder in the Docs Reader. It reads from GitHub over the network, without signing in, only for repositories you open. Turn it off to remove the command and block every request."
 				}
 			}
 		}

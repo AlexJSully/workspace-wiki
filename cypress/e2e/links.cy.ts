@@ -2,7 +2,7 @@ const ROOT = 'file:///workspace-root';
 
 describe('Links', () => {
 	beforeEach(() => {
-		cy.openSite();
+		cy.openReader();
 		cy.get(byTestId('page-title')).should('have.text', 'Atlas Docs');
 		cy.clearPosted();
 	});
@@ -63,7 +63,7 @@ describe('Links', () => {
 		cy.get(byTestId('page-title')).should('have.text', 'Index');
 	});
 
-	it('lands on a heading whose id the site layout also uses', () => {
+	it('lands on a heading whose id the Docs Reader layout also uses', () => {
 		// Open the page that has a heading with the id `main`.
 		cy.contains('a', 'getting started guide').click();
 		cy.get(byTestId('page-title')).should('have.text', 'Getting Started');
@@ -71,7 +71,7 @@ describe('Links', () => {
 		// Follow the link to it.
 		cy.contains('a', 'go to Main').click();
 
-		// The heading is highlighted, and the main area of the site is not.
+		// The heading is highlighted, and the main area of the Docs Reader is not.
 		cy.get(`${byTestId('page-body')} h2#main`).should('have.class', 'target-flash');
 		cy.get(byTestId('main')).should('have.attr', 'id', 'WikiMain');
 		cy.get(byTestId('main')).should('not.have.class', 'target-flash');

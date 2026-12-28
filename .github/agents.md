@@ -15,7 +15,7 @@ Whenever you implement a code or documentation change, or update an agent, you m
 
 ## Available Agents
 
-### 🔧 [Extension Developer](./extension-developer.md)
+### 🔧 [Extension Developer](./agents/extension-developer.md)
 
 **Primary Role**: VS Code Extension Development Expert
 
@@ -26,7 +26,7 @@ Whenever you implement a code or documentation change, or update an agent, you m
 
 **Use When**: Implementing core extension features, working with VS Code APIs, architecting extension components.
 
-### 🧪 [Tester](./tester.md)
+### 🧪 [Tester](./agents/tester.md)
 
 **Primary Role**: Quality Assurance & Testing Specialist
 
@@ -37,7 +37,7 @@ Whenever you implement a code or documentation change, or update an agent, you m
 
 **Use When**: Writing tests, improving test coverage, debugging test failures, ensuring code quality.
 
-### 🔒 [Security](./security.md)
+### 🔒 [Security](./agents/security.md)
 
 **Primary Role**: Security & Vulnerability Expert
 
@@ -48,7 +48,7 @@ Whenever you implement a code or documentation change, or update an agent, you m
 
 **Use When**: Security reviews, handling user input, file operations, dependency updates.
 
-### ♿ [Accessibility](./accessibility.md)
+### ♿ [Accessibility](./agents/accessibility.md)
 
 **Primary Role**: Accessibility & Inclusive Design Specialist
 
@@ -59,7 +59,7 @@ Whenever you implement a code or documentation change, or update an agent, you m
 
 **Use When**: Implementing UI components, ensuring inclusive design, accessibility testing.
 
-### ⚡ [Performance](./performance.md)
+### ⚡ [Performance](./agents/performance.md)
 
 **Primary Role**: Performance Optimization Expert
 
@@ -70,7 +70,7 @@ Whenever you implement a code or documentation change, or update an agent, you m
 
 **Use When**: Optimizing extension performance, reducing memory usage, improving responsiveness.
 
-### 📝 [Documentation](./documentation.md)
+### 📝 [Documentation](./agents/documentation.md)
 
 **Primary Role**: Technical Documentation Specialist
 

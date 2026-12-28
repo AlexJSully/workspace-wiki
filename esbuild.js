@@ -91,7 +91,7 @@ async function build(target) {
 }
 
 /**
- * Options shared by the two webview builds, the extension's and the Cypress harness's: the site
+ * Options shared by the two webview builds, the extension's and the Cypress harness's: the Docs Reader
  * stylesheet and a given script entry, bundled as a browser IIFE. Each build adds its own fields.
  *
  * @param {{ in: string, out: string }} script The script entry
@@ -100,7 +100,7 @@ async function build(target) {
  */
 function webviewOptions(script, outdir) {
 	return {
-		entryPoints: [script, { in: 'src/site/webview/site.css', out: 'site' }],
+		entryPoints: [script, { in: 'src/docsReader/webview/reader.css', out: 'reader' }],
 		bundle: true,
 		format: 'iife',
 		target: 'es2022',
@@ -127,7 +127,7 @@ async function writeMermaid(outdir) {
 }
 
 /**
- * Builds the Wiki Site webview into `dist/webview`: its script and stylesheet, and the
+ * Builds the Docs Reader webview into `dist/webview`: its script and stylesheet, and the
  * Mermaid bundle that pages with a diagram load.
  *
  * @returns {Promise<import('esbuild').Metafile | undefined>} The bundle's inputs, or undefined when watching
@@ -136,7 +136,7 @@ async function buildWebview() {
 	await fs.mkdir('dist/webview', { recursive: true });
 	await writeMermaid('dist/webview');
 	return run({
-		...webviewOptions({ in: 'src/site/webview/main.ts', out: 'site' }, 'dist/webview'),
+		...webviewOptions({ in: 'src/docsReader/webview/main.ts', out: 'reader' }, 'dist/webview'),
 		minify: production,
 		sourcemap: !production,
 		sourcesContent: false,
@@ -146,7 +146,7 @@ async function buildWebview() {
 }
 
 /**
- * Builds the standalone page Cypress drives: the webview app and its host, their fixtures, the site
+ * Builds the standalone page Cypress drives: the webview app and its host, their fixtures, the Docs Reader
  * stylesheet, and Mermaid, into `out/harness`. With `--serve` it serves that folder instead
  * of exiting, rebuilding on each request.
  *
@@ -155,17 +155,17 @@ async function buildWebview() {
 async function buildHarness() {
 	const outdir = 'out/harness';
 	await fs.mkdir(outdir, { recursive: true });
-	await fs.copyFile('src/site/webview/harness/index.html', path.join(outdir, 'index.html'));
-	await fs.copyFile('src/site/webview/harness/harness.css', path.join(outdir, 'harness.css'));
-	await fs.cp('src/site/webview/harness/fixtures/assets', path.join(outdir, 'fixtures'), { recursive: true });
+	await fs.copyFile('src/docsReader/webview/harness/index.html', path.join(outdir, 'index.html'));
+	await fs.copyFile('src/docsReader/webview/harness/harness.css', path.join(outdir, 'harness.css'));
+	await fs.cp('src/docsReader/webview/harness/fixtures/assets', path.join(outdir, 'fixtures'), { recursive: true });
 	await writeMermaid(outdir);
 	// Served beside the page so the accessibility specs can load axe as a script the harness's
 	// Content Security Policy allows, rather than through the `eval` cypress-axe uses by default.
 	await fs.copyFile(require.resolve('axe-core/axe.min.js'), path.join(outdir, 'axe.min.js'));
 
 	const options = {
-		...webviewOptions({ in: 'src/site/webview/harness/harness.ts', out: 'harness' }, outdir),
-		alias: { vscode: './src/site/webview/harness/vscode.ts' },
+		...webviewOptions({ in: 'src/docsReader/webview/harness/harness.ts', out: 'harness' }, outdir),
+		alias: { vscode: './src/docsReader/webview/harness/vscode.ts' },
 		sourcemap: true,
 		logLevel: 'warning',
 	};

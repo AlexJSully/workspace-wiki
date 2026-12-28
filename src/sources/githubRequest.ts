@@ -166,7 +166,7 @@ function failWhenStopped(limit: AbortSignal, cancel?: AbortSignal): Promise<neve
 /**
  * Reads from GitHub.
  *
- * Refuses to run while the `workspaceWiki.site.openOtherSources` setting is off.
+ * Refuses to run while the `workspaceWiki.docsReader.openOtherSources` setting is off.
  *
  * @param read What to read
  * @param cancel Aborted when the user cancels, which ends the request

@@ -240,7 +240,7 @@ describe('Default themes', () => {
 		describe(`contrast in the ${look.theme} theme over a ${look.vscode} VS Code theme`, () => {
 			it('reaches AA on a page, its navigation, its outline, and its header', () => {
 				// Wait for the outline to mark a heading and for the diagram, so everything is drawn.
-				cy.openSite({ ...look, page: 'docs/architecture.md' });
+				cy.openReader({ ...look, page: 'docs/architecture.md' });
 				cy.get('.toc-link.active').should('be.visible');
 				cy.get('pre.mermaid.mermaid-rendered', { timeout: 15000 }).should('exist');
 
@@ -255,7 +255,7 @@ describe('Default themes', () => {
 			});
 
 			it('reaches AA on links, code, and tables', () => {
-				cy.openSite(look);
+				cy.openReader(look);
 				cy.showMarkdown(MARKDOWN);
 				cy.contains('.page-body a', 'Link in a cell').should('exist');
 
@@ -265,7 +265,7 @@ describe('Default themes', () => {
 			});
 
 			it('reaches AA in a diagram', () => {
-				cy.openSite({ ...look, page: 'docs/architecture.md' });
+				cy.openReader({ ...look, page: 'docs/architecture.md' });
 
 				cy.diagram().then(([body]) => {
 					const label = body.querySelector('.nodeLabel')!;
@@ -278,7 +278,7 @@ describe('Default themes', () => {
 
 			it('reaches AA on suggestions and search results', () => {
 				// Select a suggestion, then read the list and the ring around it.
-				cy.openSite(look);
+				cy.openReader(look);
 
 				openSuggestions();
 				cy.get('.suggestions').then(([list]) => {
@@ -302,7 +302,7 @@ describe('Default themes', () => {
 
 			it('reaches AA under the mouse', () => {
 				// Move the mouse over each thing that changes colour under it.
-				cy.openSite({ ...look, page: 'docs/architecture.md' });
+				cy.openReader({ ...look, page: 'docs/architecture.md' });
 				[
 					'.nav-link:not([aria-current="page"])',
 					'.nav-folder',
@@ -327,37 +327,37 @@ describe('Default themes', () => {
 	describe('meaning that does not rely on colour', () => {
 		it('draws a bar beside the current page at each depth of the navigation', () => {
 			['README.md', 'docs/architecture.md'].forEach((page) => {
-				cy.openSite({ page });
+				cy.openReader({ page });
 				cy.get('.wiki').should(([wiki]) => expect(markIn(wiki, CURRENT_PAGE)).to.have.length(1));
 			});
 		});
 
 		it('sets the heading being read in bold in the outline', () => {
-			cy.openSite({ page: 'docs/architecture.md' });
+			cy.openReader({ page: 'docs/architecture.md' });
 			cy.get('.toc-link.active').should('have.css', 'font-weight', '600');
 			cy.get('.toc-link:not(.active)').should('have.css', 'font-weight', '400');
 		});
 
 		it('outlines the selected suggestion alone', () => {
-			cy.openSite();
+			cy.openReader();
 			openSuggestions();
 			cy.get('.suggestion[aria-selected="true"]').should('have.css', 'outline-style', 'solid');
 			cy.get('.suggestion:not([aria-selected="true"])').should('have.css', 'outline-style', 'none');
 		});
 
 		it('underlines each match in a search result', () => {
-			cy.openSite();
+			cy.openReader();
 			openResults();
 			cy.get('.result-snippet mark').should('have.css', 'text-decoration-line', 'underline');
 		});
 
 		it('underlines links in text', () => {
-			cy.openSite();
+			cy.openReader();
 			cy.get('.page-body a[href]').should('have.css', 'text-decoration-line', 'underline');
 		});
 
 		it('keeps the sign of each added and removed line in a diff', () => {
-			cy.openSite();
+			cy.openReader();
 			cy.showMarkdown(EVERY_TOKEN);
 			cy.get('.hljs-deletion').should('have.text', '- removed');
 			cy.get('.hljs-addition').should('have.text', '+ added');
