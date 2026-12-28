@@ -19,6 +19,45 @@ const MISSING_FILE_CODES = new Set(['FileNotFound', 'ENOENT']);
 /** Extensions whose documents carry YAML front matter. */
 const FRONT_MATTER_EXTENSIONS = ['md', 'markdown', 'mdx'];
 
+/** The bytes of a line feed, a carriage return, and the dash of a front matter delimiter. */
+const LINE_FEED = 0x0a;
+const CARRIAGE_RETURN = 0x0d;
+const DASH = 0x2d;
+
+/**
+ * Decodes the start of a document, up to the end of its YAML front matter block. A string cut from the
+ * whole text would keep all of that text in memory.
+ *
+ * @param bytes The document's UTF-8 bytes
+ * @returns The block with its delimiters, or `''` when the document does not open with a closed one
+ */
+function decodeFrontMatter(bytes: Uint8Array): string {
+	const isDelimiter = (at: number) => [at, at + 1, at + 2].every((index) => bytes[index] === DASH);
+	let start = 0;
+
+	// The decoder drops one byte order mark and FRONT_MATTER_BLOCK accepts another.
+	while (bytes[start] === 0xef && bytes[start + 1] === 0xbb && bytes[start + 2] === 0xbf) {
+		start += 3;
+	}
+	if (!isDelimiter(start)) {
+		return '';
+	}
+
+	// The search starts on the second line: the line feed after the opening delimiter does not also start
+	// the closing one.
+	const firstLineEnd = bytes.indexOf(LINE_FEED);
+	for (let at = bytes.indexOf(LINE_FEED, firstLineEnd + 1); at !== -1; at = bytes.indexOf(LINE_FEED, at + 1)) {
+		const lineEnd = at + 4;
+		const next = bytes[lineEnd] === CARRIAGE_RETURN ? lineEnd + 1 : lineEnd;
+
+		if (isDelimiter(at + 1) && (lineEnd >= bytes.length || bytes[next] === LINE_FEED)) {
+			return new TextDecoder().decode(bytes.subarray(0, next + 1));
+		}
+	}
+
+	return '';
+}
+
 /**
  * Splits a leading YAML front matter block off a document and parses it.
  *
@@ -87,9 +126,7 @@ export async function extractFrontMatter(
 		}
 
 		const contentBytes = await fs.readFile(uri);
-		const content = new TextDecoder().decode(contentBytes);
-
-		const data = parseFrontMatter(content);
+		const data = parseFrontMatter(decodeFrontMatter(contentBytes));
 
 		return {
 			title: readStringField(data, 'title'),

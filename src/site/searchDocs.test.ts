@@ -1,4 +1,4 @@
-import { type SearchDoc, buildSnippet, findRanges, lowerCaseOf, searchDocs, toPlainText } from './searchDocs';
+import { type SearchDoc, buildSnippet, findRanges, searchDocs, toLowerCase, toPlainText } from './searchDocs';
 
 const doc = (title: string, text: string, path = `${title.toLowerCase()}.md`): SearchDoc => ({
 	uri: `file:///workspace-root/${path}`,
@@ -30,11 +30,84 @@ describe('searchDocs', () => {
 		expect(searchDocs(docs, query).map((result) => result.title)).toEqual(expected);
 	});
 
-	it('uses the lowercased fields a document carries', () => {
-		const plain = doc('Setup', 'Install the scanner.');
-		const withLower = { ...plain, lower: lowerCaseOf(plain) };
+	it('finds and marks a term in any case, and shows the text as written', () => {
+		const [result] = searchDocs([doc('Setup', 'Install the SCANNER.')], 'scanner');
 
-		expect(searchDocs([withLower], 'SCANNER')).toEqual(searchDocs([plain], 'SCANNER'));
+		expect(result.snippet).toBe('Install the SCANNER.');
+		expect(result.ranges).toEqual([[12, 19]]);
+	});
+
+	test.each([
+		{
+			query: 'gateway',
+			marked: 'gateway',
+		},
+		{
+			query: 'istanbul',
+			marked: 'İstanbul',
+		},
+		{
+			query: 'İSTANBUL',
+			marked: 'İstanbul',
+		},
+	])('marks "$marked" for "$query" in a text whose lower case is longer', ({ query, marked }) => {
+		const [result] = searchDocs([doc('Page', 'İİİ İstanbul, the gateway')], query);
+
+		expect(result.ranges.map(([start, end]) => result.snippet.slice(start, end))).toEqual([marked]);
+	});
+
+	test.each([
+		{
+			query: 'c++',
+			text: 'Not c, cc or ccc, but C++ itself',
+			marked: 'C++',
+		},
+		{
+			query: 'a.b',
+			text: 'Not axb, but a.b itself',
+			marked: 'a.b',
+		},
+		{
+			query: '(x',
+			text: 'Not x, but f(x) itself',
+			marked: '(x',
+		},
+		{
+			query: '[i]\\d',
+			text: 'Not i1, but [i]\\d itself',
+			marked: '[i]\\d',
+		},
+	])('takes the characters of "$query" as written', ({ query, text, marked }) => {
+		const [result] = searchDocs([doc('Page', text)], query);
+
+		expect(result.ranges.map(([start, end]) => result.snippet.slice(start, end))).toEqual([marked]);
+	});
+
+	test.each([
+		{
+			query: 'οδοσ',
+			text: 'Η οδος',
+			marked: 'οδος',
+		},
+		{
+			query: 'οδος',
+			text: 'Η ΟΔΟΣΑ',
+			marked: 'ΟΔΟΣ',
+		},
+	])('finds and marks "$marked" for "$query", whichever form of sigma each has', ({ query, text, marked }) => {
+		const [result] = searchDocs([doc('Page', text)], query);
+
+		expect(result.ranges.map(([start, end]) => result.snippet.slice(start, end))).toEqual([marked]);
+	});
+
+	it('counts at most ten matches in each text, from its start', () => {
+		const many = doc('Many', 'scan '.repeat(30));
+		const ten = doc('A Ten', 'scan '.repeat(10));
+
+		const results = searchDocs([many, ten], 'scan');
+
+		// Equal scores sort by title.
+		expect(results.map((result) => result.title)).toEqual(['A Ten', 'Many']);
 	});
 
 	it('returns at most the limit', () => {
@@ -49,13 +122,25 @@ describe('searchDocs', () => {
 	});
 });
 
-describe('lowerCaseOf', () => {
-	it('lowercases the title, path, and text', () => {
-		expect(lowerCaseOf(doc('Setup', 'Use NPM.', 'Docs/Setup.md'))).toEqual({
-			title: 'setup',
-			path: 'docs/setup.md',
-			text: 'use npm.',
-		});
+describe('toLowerCase', () => {
+	test.each([
+		{
+			input: 'Use NPM.',
+			expected: 'use npm.',
+		},
+		{
+			input: 'İZMİR',
+			expected: 'izmir',
+		},
+		{
+			input: 'ÉCOLE',
+			expected: 'école',
+		},
+	])('lowercases $input without changing its length', ({ input, expected }) => {
+		const lower = toLowerCase(input);
+
+		expect(lower).toBe(expected);
+		expect(lower).toHaveLength(input.length);
 	});
 });
 
@@ -71,8 +156,10 @@ describe('buildSnippet', () => {
 		expect(snippet).toContain('target');
 	});
 
-	it('searches the lowercased text it is given', () => {
-		expect(buildSnippet('Find ME here', ['me'], 'find me here')).toBe('Find ME here');
+	it('keeps a match after many letters whose lower case is longer in view', () => {
+		const text = `${'İ'.repeat(400)} target ${'tail '.repeat(80)}`;
+
+		expect(buildSnippet(text, ['target'])).toContain('target');
 	});
 
 	it('opens at the start of the text when no term occurs in it', () => {

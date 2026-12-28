@@ -119,6 +119,22 @@ describe('File Discovery and Scanning E2E', () => {
 		}
 	});
 
+	it('should find each kind of document once with the scan the tree uses', async () => {
+		const found = (await scanWorkspaceDocs(vscode.workspace)).map((uri) =>
+			vscode.workspace.asRelativePath(uri, false),
+		);
+
+		for (const path of [
+			'README.md',
+			'file-types-test/test-markdown.markdown',
+			'file-types-test/test-mdx.mdx',
+			'file-types-test/test-txt.txt',
+			'nested-structure-test/subdirectory-3/README',
+		]) {
+			assert.strictEqual(found.filter((entry) => entry === path).length, 1, `${path} should be listed once`);
+		}
+	});
+
 	it('should read markdown front matter via workspace fs', async () => {
 		const files = await vscode.workspace.findFiles('file-types-test/test-md.md', null, 1);
 		assert.ok(files.length > 0, 'Expected the markdown fixture to be discoverable');

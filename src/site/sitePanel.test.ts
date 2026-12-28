@@ -145,7 +145,7 @@ describe('WikiSiteManager tree', () => {
 		const [first, second] = await Promise.all([source.load(), manager.getTree()]);
 
 		expect(second).toBe(first);
-		expect(findFiles.mock.calls.filter(([pattern]) => pattern === '**/*.md')).toHaveLength(1);
+		expect(findFiles.mock.calls.filter(([pattern]) => String(pattern).includes('*.md'))).toHaveLength(1);
 	});
 
 	it('keeps the pages of the newest load when an older load finishes after it', async () => {

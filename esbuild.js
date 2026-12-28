@@ -111,12 +111,18 @@ function webviewOptions(script, outdir) {
 
 /**
  * Writes `mermaid.js`, a script that holds the Mermaid bundle as text for the webview to run in a frame.
+ * Its few characters outside ASCII are written as `\uXXXX`, since one above Latin-1 makes the browser keep
+ * every character of the text in two bytes.
  *
  * @param {string} outdir The folder to write it to
  * @returns {Promise<void>} Resolves once written
  */
 async function writeMermaid(outdir) {
-	const source = await fs.readFile(MERMAID_BUNDLE, 'utf8');
+	const bundle = await fs.readFile(MERMAID_BUNDLE, 'utf8');
+	const source = bundle.replace(
+		/[^\0-\x7f]/g,
+		(character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`,
+	);
 	await fs.writeFile(path.join(outdir, 'mermaid.js'), `window.mermaidSource = ${JSON.stringify(source)};\n`);
 }
 

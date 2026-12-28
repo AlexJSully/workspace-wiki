@@ -136,6 +136,34 @@ import { Note } from './Note';
 				expectedTitle: 'Real Title',
 				expectedDescription: null,
 			},
+			{
+				description: 'parse front matter behind two UTF-8 byte order marks',
+				fileName: 'test-two-boms.md',
+				content: '\uFEFF\uFEFF---\ntitle: "Two Marks"\n---\nContent.',
+				expectedTitle: 'Two Marks',
+				expectedDescription: null,
+			},
+			{
+				description: 'read a block that ends the file',
+				fileName: 'test-block-at-end.md',
+				content: '---\ntitle: "Whole File"\n---',
+				expectedTitle: 'Whole File',
+				expectedDescription: null,
+			},
+			{
+				description: 'read a block that opens with a second delimiter',
+				fileName: 'test-second-delimiter.md',
+				content: '---\n---\ntitle: "After Two"\n---\nContent.',
+				expectedTitle: 'After Two',
+				expectedDescription: null,
+			},
+			{
+				description: 'return nulls for a block that never closes',
+				fileName: 'test-unclosed.md',
+				content: '---\ntitle: "Unclosed"\n----\nContent.',
+				expectedTitle: null,
+				expectedDescription: null,
+			},
 		])('should $description', async ({ fileName, content, expectedTitle, expectedDescription }) => {
 			const testFile = path.join(testFilesDir, fileName);
 			fs.writeFileSync(testFile, content);
@@ -163,6 +191,33 @@ import { Note } from './Note';
 
 			fs.unlinkSync(testFile);
 		});
+
+		test.each([
+			{
+				description: 'the block',
+				text: '---\ntitle: "Short"\n---\n',
+				title: 'Short',
+			},
+			{
+				description: 'nothing without a block',
+				text: '',
+				title: null,
+			},
+		])(
+			'should decode only $description, so a title does not keep the document in memory',
+			async ({ text, title }) => {
+				const decode = jest.spyOn(TextDecoder.prototype, 'decode');
+				const readFile = async () => new TextEncoder().encode(text + 'Body text. '.repeat(10_000));
+
+				const result = await extractFrontMatter(createMockUri('/workspace-root/long.md'), { readFile });
+
+				const decoded = decode.mock.results.map((call) => call.value).join('');
+				decode.mockRestore();
+
+				expect(result.title).toBe(title);
+				expect(decoded).toBe(text);
+			},
+		);
 
 		it('should not read a file it will not parse', async () => {
 			const vscode = require('vscode');

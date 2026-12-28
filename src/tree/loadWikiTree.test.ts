@@ -1,3 +1,4 @@
+import { matchesGlobPattern } from '@utils';
 import { createMockUri, createMockWorkspace } from '../test/mocks';
 import { INDEXED_FILES_CONTEXT, loadWikiTree } from './loadWikiTree';
 
@@ -9,7 +10,7 @@ describe('loadWikiTree', () => {
 	it('builds the tree from the scan with the configured sort and acronyms', async () => {
 		const workspace = createMockWorkspace(
 			{ directorySort: 'folders-first', acronymCasing: ['API'], supportedExtensions: ['md'] },
-			{ files: (pattern) => (pattern === '**/*.md' ? files : []) },
+			{ files: (pattern) => files.filter((uri) => matchesGlobPattern(uri.path, [pattern])) },
 		);
 
 		const tree = await loadWikiTree(workspace);
@@ -18,7 +19,10 @@ describe('loadWikiTree', () => {
 	});
 
 	it('uses files-first and no acronyms when the workspace has no settings', async () => {
-		const workspace = createMockWorkspace({}, { files: (pattern) => (pattern === '**/*.md' ? files : []) });
+		const workspace = createMockWorkspace(
+			{},
+			{ files: (pattern) => files.filter((uri) => matchesGlobPattern(uri.path, [pattern])) },
+		);
 		delete workspace.getConfiguration;
 
 		const tree = await loadWikiTree(workspace);
@@ -28,7 +32,10 @@ describe('loadWikiTree', () => {
 
 	it('publishes every file, and no folder, as the indexed-files context key', async () => {
 		const vscode = require('vscode');
-		const workspace = createMockWorkspace({}, { files: (pattern) => (pattern === '**/*.md' ? files : []) });
+		const workspace = createMockWorkspace(
+			{},
+			{ files: (pattern) => files.filter((uri) => matchesGlobPattern(uri.path, [pattern])) },
+		);
 
 		await loadWikiTree(workspace);
 
@@ -47,7 +54,10 @@ describe('loadWikiTree', () => {
 		const olderGate = new Promise<void>((resolve) => {
 			releaseOlder = resolve;
 		});
-		const olderBase = createMockWorkspace({}, { files: (pattern) => (pattern === '**/*.md' ? olderFiles : []) });
+		const olderBase = createMockWorkspace(
+			{},
+			{ files: (pattern) => olderFiles.filter((uri) => matchesGlobPattern(uri.path, [pattern])) },
+		);
 		const older = {
 			...olderBase,
 			findFiles: async (...args: Parameters<typeof olderBase.findFiles>) => {
@@ -55,7 +65,10 @@ describe('loadWikiTree', () => {
 				return olderBase.findFiles(...args);
 			},
 		};
-		const newer = createMockWorkspace({}, { files: (pattern) => (pattern === '**/*.md' ? newerFiles : []) });
+		const newer = createMockWorkspace(
+			{},
+			{ files: (pattern) => newerFiles.filter((uri) => matchesGlobPattern(uri.path, [pattern])) },
+		);
 
 		const olderLoad = loadWikiTree(older);
 		await loadWikiTree(newer);
@@ -84,7 +97,7 @@ describe('loadWikiTree', () => {
 		const contents = { [files[0].toString()]: '---\ntitle: Named in the page\n---\n' };
 		const workspace = createMockWorkspace(
 			{},
-			{ contents, files: (pattern) => (pattern === '**/*.md' ? files : []) },
+			{ contents, files: (pattern) => files.filter((uri) => matchesGlobPattern(uri.path, [pattern])) },
 		);
 		const readFile = jest.spyOn(workspace.fs, 'readFile');
 

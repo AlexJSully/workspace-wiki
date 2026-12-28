@@ -14,6 +14,9 @@ const DEFAULT_MAX_SEARCH_DEPTH = 10;
 /** Extensions that make extensionless `README` files worth searching for. */
 const MARKDOWN_EXTENSIONS = ['md', 'markdown', 'mdx'];
 
+/** A pattern for one file name, or one ending, at any depth: `**\/README` or `**\/*.md`. */
+const NAME_PATTERN = /^\*\*\/(\*?[^*?{}[\],/\\]+)$/;
+
 /** Resolved `workspaceWiki.*` settings that shape a scan. */
 interface ScanSettings {
 	supportedExtensions: string[];
@@ -94,6 +97,48 @@ export function buildPatterns(supportedExtensions: string[], includeGlobs: strin
 }
 
 /**
+ * Joins the patterns that name a file at any depth into one, since each search walks the whole workspace.
+ * The group holds whole patterns, which `createListedWorkspace` splits however many there are.
+ *
+ * @param patterns The patterns from {@link buildPatterns}
+ * @returns The searches to make, each with the patterns it stands for
+ */
+function joinPatterns(patterns: string[]): { search: string; patterns: string[] }[] {
+	const joined = patterns.filter((pattern) => NAME_PATTERN.test(pattern));
+	if (joined.length < 2) {
+		return patterns.map((pattern) => ({ search: pattern, patterns: [pattern] }));
+	}
+
+	const alone = patterns.filter((pattern) => !NAME_PATTERN.test(pattern));
+	return [
+		{ search: `{${joined.join(',')}}`, patterns: joined },
+		...alone.map((pattern) => ({ search: pattern, patterns: [pattern] })),
+	];
+}
+
+/**
+ * Finds which of the patterns a search stands for found a file.
+ *
+ * @param uri The file
+ * @param patterns The patterns; each matches {@link NAME_PATTERN} when there are several
+ * @returns The first pattern that matches in any case, or the first of all when none does
+ */
+function patternOf(uri: vscode.Uri, patterns: string[]): string {
+	if (patterns.length === 1) {
+		return patterns[0];
+	}
+
+	// Only `/` separates a URI's path; a backslash is part of the name.
+	const fileName = (uri.path.split('/').pop() ?? '').toLowerCase();
+	const matches = (pattern: string): boolean => {
+		const name = pattern.replace(NAME_PATTERN, '$1').toLowerCase();
+		return name.startsWith('*') ? fileName.endsWith(name.slice(1)) : fileName === name;
+	};
+
+	return patterns.find(matches) ?? patterns[0];
+}
+
+/**
  * Finds the documentation files to show in the tree.
  *
  * Searches the configured `supportedExtensions`, the `includeGlobs` patterns, plus extensionless
@@ -111,33 +156,34 @@ export async function scanWorkspaceDocs(workspace: WorkspaceLike): Promise<vscod
 
 	const patterns = buildPatterns(supportedExtensions, includeGlobs);
 	const exclude = !showIgnoredFiles && excludeGlobs.length > 0 ? `{${excludeGlobs.join(',')}}` : undefined;
-	const [ignoreIndex, ...found] = await Promise.all([
+	const searches = joinPatterns(patterns);
+
+	const [ignoreIndex, ...results] = await Promise.all([
 		// findFiles takes a single glob with no way to spell negation, so .gitignore is resolved
 		// separately and applied as a filter below. A repository lists only what was committed, which
 		// a .gitignore has no say over.
 		showIgnoredFiles || workspace.external?.repository ? null : buildIgnoreIndex(workspace, excludeGlobs),
-		...patterns.map((pattern) => workspace.findFiles(pattern, exclude, undefined)),
+		...searches.map(({ search }) => workspace.findFiles(search, exclude, undefined)),
 	]);
+
+	// The order of the files decides between equal titles in the tree, so it follows the patterns.
+	const found = patterns.map((): vscode.Uri[] => []);
+	for (const [index, uris] of results.entries()) {
+		for (const uri of uris ?? []) {
+			found[patterns.indexOf(patternOf(uri, searches[index].patterns))].push(uri);
+		}
+	}
 
 	// Patterns overlap by design once include globs are configured, and a URI reaching the tree twice
 	// would render twice and collide in the provider's node map, where the last write wins.
 	const seen = new Set<string>();
-	const results: vscode.Uri[] = [];
-	for (const [index, pattern] of patterns.entries()) {
-		let uris = found[index] ?? [];
-
-		// For README (no extension), filter to only files named exactly 'README' (case-insensitive, no extension)
-		if (pattern === '**/README' || pattern === '**/readme') {
-			uris = uris.filter((uri: vscode.Uri) => {
-				const fileName = uri.path.split('/').pop() || '';
-				return /^readme$/i.test(fileName);
-			});
-		}
-
-		uris = uris.filter((uri: vscode.Uri) => {
+	const documents: vscode.Uri[] = [];
+	for (const matches of found) {
+		const uris = matches.filter((uri: vscode.Uri) => {
 			// Measured from the file's own workspace folder, so the folders above it hide nothing.
 			const path = normalizePath(workspace.asRelativePath(uri, false));
 			const segments = path.split('/');
+
 			return (
 				// The leading slash lets `**/name/**` match a folder at the top of the workspace.
 				(showIgnoredFiles || !matchesGlobPattern(`/${path}`, excludeGlobs)) &&
@@ -154,9 +200,9 @@ export async function scanWorkspaceDocs(workspace: WorkspaceLike): Promise<vscod
 			}
 
 			seen.add(key);
-			results.push(uri);
+			documents.push(uri);
 		}
 	}
 
-	return results;
+	return documents;
 }

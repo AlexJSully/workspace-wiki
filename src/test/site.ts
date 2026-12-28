@@ -4,6 +4,7 @@
  */
 import type { HostToView } from '@site/protocol';
 import { WikiSiteManager } from '@site/sitePanel';
+import { matchesGlobPattern } from '@utils';
 import { createListedWorkspace } from '../sources/listedWorkspace';
 import { type MockWorkspaceConfig, createMockUri, createMockWorkspace } from './mocks';
 
@@ -36,11 +37,7 @@ export function createSiteManager(config: MockWorkspaceConfig = {}, files: strin
 	const uris = files.map((path) => createMockUri(`/workspace-root/${path}`));
 	const workspace = createMockWorkspace(config, {
 		contents,
-		// Serves each `**/*.<ext>` search the files with that extension, as `findFiles` would.
-		files: (pattern) =>
-			pattern.includes('favicon')
-				? []
-				: uris.filter((uri) => pattern.startsWith('**/*.') && uri.path.endsWith(pattern.slice(4))),
+		files: (pattern) => uris.filter((uri) => matchesGlobPattern(uri.path, [pattern])),
 	});
 	const manager = new WikiSiteManager(EXTENSION, workspace);
 	return { manager, workspace, contents };

@@ -1,3 +1,4 @@
+import { matchesGlobPattern } from '@utils';
 import { OPEN_MARKDOWN_COMMAND } from '../controllers';
 import { scanWorkspaceDocs } from '../scanner';
 import { createMockUri, createMockWorkspace as createSharedMockWorkspace } from '../test/mocks';
@@ -960,7 +961,7 @@ describe('WorkspaceWikiTreeProvider', () => {
 						if (pattern === '**/.gitignore') {
 							return gitignore ? [gitignoreUri] : [];
 						}
-						return pattern === '**/*.md' ? paths.map(createMockUri) : [];
+						return paths.filter((path) => matchesGlobPattern(path, [pattern])).map(createMockUri);
 					},
 				},
 			);
