@@ -1,13 +1,14 @@
 /// <reference types="cypress" />
-import type { HostToView, ViewToHost } from '@site/protocol';
+import type { HostToView, PageData, ViewToHost } from '@site/protocol';
 import 'cypress-axe';
+import { pages } from '../../src/site/webview/harness/fixtures';
 
 declare global {
 	// eslint-disable-next-line no-unused-vars
 	namespace Cypress {
 		interface Chainable {
 			/**
-			 * Opens the harness with query parameters (`fixture`, `theme`, `vscode`, `customCss`, `logo`, `page`, `source`, `stream`).
+			 * Opens the harness with query parameters (`fixture`, `theme`, `vscode`, `customCss`, `logo`, `shortcut`, `page`, `source`, `stream`).
 			 *
 			 * @param _params Query parameters
 			 * @returns The chain
@@ -20,6 +21,14 @@ declare global {
 			 * @returns The chain
 			 */
 			hostSends(_message: HostToView): Chainable<void>;
+			/**
+			 * Shows the home page with other Markdown, once the page itself has arrived.
+			 *
+			 * @param _content The Markdown
+			 * @param _extra Other properties of the page to replace
+			 * @returns The chain
+			 */
+			showMarkdown(_content: string, _extra?: Partial<PageData>): Chainable<void>;
 			/**
 			 * Reads the webview's posts of one type; the read retries with the assertions chained after it.
 			 *
@@ -64,6 +73,12 @@ Cypress.Commands.add('openSite', (params: Record<string, string> = {}) => {
 
 Cypress.Commands.add('hostSends', (message: HostToView) => {
 	cy.window().its('__harness').invoke('deliver', message);
+});
+
+Cypress.Commands.add('showMarkdown', (content: string, extra: Partial<PageData> = {}) => {
+	const readme = pages('http://localhost:5179').get('file:///workspace-root/README.md')!;
+	cy.get(byTestId('page-title')).should('have.text', 'Atlas Docs');
+	cy.hostSends({ type: 'page', page: { ...readme, content, ...extra } });
 });
 
 Cypress.Commands.add('hostReceived', (type: ViewToHost['type']) =>

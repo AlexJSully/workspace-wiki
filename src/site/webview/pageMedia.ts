@@ -1,6 +1,6 @@
 import { type HostToView, MAX_PAGE_MEDIA, type PageData } from '@site/protocol';
 import type { HostBridge } from './bridge';
-import { el } from './dom';
+import { el, moveFocus } from './dom';
 
 /** The images of an external source's pages: placeholders until the reader loads a page's images. */
 export class PageMedia {
@@ -47,6 +47,7 @@ export class PageMedia {
 			this.accepted.add(page.uri);
 			this.onAccept();
 			bar.remove();
+			moveFocus(body);
 			this.request(page.uri, distinct);
 		});
 		const some = distinct.length > MAX_PAGE_MEDIA ? ` Only the first ${MAX_PAGE_MEDIA} can be loaded.` : '';

@@ -1,10 +1,11 @@
 import type { HostToView, PageData, SiteInfo, SiteNode, SiteRoute } from '@site/protocol';
 import type { HostBridge } from './bridge';
-import { el } from './dom';
+import { el, moveFocus } from './dom';
 import { RouteHistory, classifyHref, decodeSafely, findHomePage, flattenFiles, sameRoute } from './helpers';
 import { renderMermaid } from './mermaid';
 import { NavTree, breadcrumbs } from './navTree';
 import { PageMedia } from './pageMedia';
+import { watchScrollers } from './scrollers';
 import { SearchBox } from './searchBox';
 import { Toc } from './toc';
 import { landingView, loadingView, messageView, pageView, resultsView } from './views';
@@ -37,10 +38,14 @@ export class WikiSiteApp {
 	private earlyHome: string | undefined;
 	private readonly history: RouteHistory;
 	private page: PageData | undefined;
-	/** Stops work the shown page started, such as drawing diagrams; called before the page is replaced. */
-	private releasePage: (() => void) | undefined;
+	/** Stops drawing the shown page's diagrams; called before they are drawn again or the page is replaced. */
+	private stopDrawing: (() => void) | undefined;
+	/** Stops watching which parts of the shown page scroll; called before the page is replaced. */
+	private stopWatching: (() => void) | undefined;
 	/** A scroll position to keep when the page shown is rendered again, after a save or a refresh. */
 	private keptScroll: { uri: string; top: number } | undefined;
+	/** What the shown page's diagrams were drawn for. */
+	private drawnFor: { dark: boolean; still: boolean } | undefined;
 
 	private readonly shell: HTMLElement;
 	private readonly brand: HTMLAnchorElement;
@@ -48,6 +53,8 @@ export class WikiSiteApp {
 	private readonly forwardButton: HTMLButtonElement;
 	private readonly navToggle: HTMLButtonElement;
 	private readonly main: HTMLElement;
+	/** Read out by a screen reader whenever its text changes. */
+	private readonly status: HTMLElement;
 	private readonly nav: NavTree;
 	private readonly search: SearchBox;
 	private readonly toc: Toc;
@@ -85,15 +92,26 @@ export class WikiSiteApp {
 		this.brand.dataset.home = '';
 		this.brand.dataset.testid = 'brand';
 
-		this.search = new SearchBox((route) => this.go(route));
+		this.search = new SearchBox((route) => {
+			this.leaveSearch();
+			this.go(route);
+		});
 
 		const historyButtons = el('div', 'history-buttons');
 		this.backButton = historyButton('Back', 'history-back', 'M10 3 5 8l5 5');
 		this.forwardButton = historyButton('Forward', 'history-forward', 'm6 3 5 5-5 5');
 		historyButtons.append(this.backButton, this.forwardButton);
 
+		const skip = el('button', 'skip-link', 'Skip to content');
+		skip.type = 'button';
+		skip.addEventListener('click', () => {
+			const title = this.mainTitle();
+			title.scrollIntoView({ block: 'nearest' });
+			moveFocus(title);
+		});
+
 		const header = el('header', 'wiki-header');
-		header.append(this.navToggle, this.brand, this.search.element, historyButtons);
+		header.append(skip, this.navToggle, this.brand, this.search.element, historyButtons);
 
 		const navElement = el('nav', 'wiki-nav');
 		navElement.id = NAV_ID;
@@ -111,13 +129,16 @@ export class WikiSiteApp {
 		tocElement.dataset.testid = 'toc';
 		this.toc = new Toc(tocElement, this.main);
 
+		this.status = el('p', 'visually-hidden');
+		this.status.setAttribute('role', 'status');
+
 		const body = el('div', 'wiki-body');
 		body.append(navElement, this.main, tocElement);
-		this.shell.append(header, body);
+		this.shell.append(header, body, this.status);
 		root.replaceChildren(this.shell);
 
 		this.bindEvents(navElement);
-		this.main.append(loadingView('Loading the wiki…'));
+		this.fill(loadingView('Loading the wiki…'));
 		bridge.subscribe((message) => this.receive(message));
 		bridge.post({ type: 'ready' });
 	}
@@ -140,7 +161,7 @@ export class WikiSiteApp {
 			case 'site':
 				if (this.site) {
 					this.site = message.site;
-					this.renderBrand(message.site);
+					this.renderHeader(message.site);
 				}
 				return;
 			case 'page':
@@ -155,13 +176,16 @@ export class WikiSiteApp {
 			case 'media':
 				if (this.page?.uri === message.uri) {
 					this.media.receive(message, this.main);
+					if ('error' in message) {
+						this.say('Some images could not be loaded.');
+					}
 				}
 				return;
 			case 'pageError':
 				if (this.shownPageUri() === message.uri) {
 					this.main.removeAttribute('aria-busy');
-					this.toc.clear();
-					this.main.replaceChildren(messageView('This page could not be shown', message.message));
+					const title = 'This page could not be shown';
+					this.fill(messageView(title, message.message), `${title}. ${message.message}`);
 				}
 				return;
 			case 'goto':
@@ -173,14 +197,14 @@ export class WikiSiteApp {
 				return;
 			case 'searchPending':
 				if (this.isSearching(message.query)) {
-					this.main.replaceChildren(
-						loadingView(`The search index is still being built. Searching for “${message.query}”…`),
-					);
+					this.fill(loadingView(`The search index is still being built. Searching for “${message.query}”…`));
 				}
 				return;
 			case 'searchResults':
 				if (this.isSearching(message.query)) {
-					this.main.replaceChildren(resultsView(message.query, message.results, message.unread));
+					const view = resultsView(message.query, message.results, message.unread);
+					const summary = [...view.querySelectorAll('.page-lede, .page-notice')];
+					this.fill(view, summary.map((line) => line.textContent).join(' '));
 					this.main.scrollTop = 0;
 				}
 				return;
@@ -224,7 +248,7 @@ export class WikiSiteApp {
 		this.earlyHome = home;
 		this.setTree(tree, complete);
 		this.applyTheme(site);
-		this.renderBrand(site);
+		this.renderHeader(site);
 		this.shell.dataset.state = 'ready';
 		if (site.external) {
 			// VS Code adds this to the context of every element inside, so a right-click command knows the site.
@@ -264,10 +288,28 @@ export class WikiSiteApp {
 		}
 	}
 
-	private applyTheme(site: SiteInfo): void {
+	private setPalette(site: SiteInfo): void {
 		// High-contrast themes always win: their colours are an accessibility setting, not a style.
 		const highContrast = document.body.classList.contains('vscode-high-contrast');
 		this.shell.dataset.wikiTheme = highContrast ? 'vscode' : site.theme;
+	}
+
+	/** Follows VS Code's colour theme and motion setting, drawing the page's diagrams again if their look changes. */
+	private followVsCode(): void {
+		if (!this.site) {
+			return;
+		}
+		this.setPalette(this.site);
+		const { dark, still } = this.diagramLook();
+		const redraw = this.drawnFor?.dark !== dark || this.drawnFor.still !== still;
+		const body = this.main.querySelector<HTMLElement>('.page-body');
+		if (this.page && redraw && body) {
+			this.drawDiagrams(body);
+		}
+	}
+
+	private applyTheme(site: SiteInfo): void {
+		this.setPalette(site);
 
 		for (const link of document.head.querySelectorAll('link[data-custom-css]')) {
 			link.remove();
@@ -281,7 +323,8 @@ export class WikiSiteApp {
 		}
 	}
 
-	private renderBrand(site: SiteInfo): void {
+	private renderHeader(site: SiteInfo): void {
+		this.search.showShortcut(site.searchShortcut);
 		this.brand.replaceChildren();
 		if (site.logoSrc) {
 			const logo = el('img', 'brand-logo');
@@ -301,6 +344,8 @@ export class WikiSiteApp {
 		this.forwardButton.addEventListener('click', () => this.step(1));
 		this.navToggle.addEventListener('click', () => this.setNavOpen(this.shell.dataset.navOpen !== 'true'));
 		document.addEventListener('keydown', (event) => this.onGlobalKey(event));
+		// VS Code names its colour theme's kind and its motion setting in the body's classes.
+		new MutationObserver(() => this.followVsCode()).observe(document.body, { attributeFilter: ['class'] });
 
 		this.listenForClicks(this.shell);
 		navElement.addEventListener('dblclick', (event) => {
@@ -339,15 +384,18 @@ export class WikiSiteApp {
 		const target = event.target as HTMLElement;
 		const typing = target.closest('input, textarea, [contenteditable="true"]') !== null;
 
-		if ((event.key === '/' && !typing) || (event.key.toLowerCase() === 'k' && (event.metaKey || event.ctrlKey))) {
+		const slash = event.key === '/' && !typing && this.site?.searchShortcut;
+		if (slash || (event.key.toLowerCase() === 'k' && (event.metaKey || event.ctrlKey))) {
 			event.preventDefault();
 			this.search.focus();
 			return;
 		}
-		if (event.altKey && event.key === 'ArrowLeft') {
+		// On macOS, Option+Arrow moves by a word in a text field.
+		const movesByWord = typing && /^(Mac|iP)/.test(navigator.platform);
+		if (event.altKey && !movesByWord && event.key === 'ArrowLeft') {
 			event.preventDefault();
 			this.step(-1);
-		} else if (event.altKey && event.key === 'ArrowRight') {
+		} else if (event.altKey && !movesByWord && event.key === 'ArrowRight') {
 			event.preventDefault();
 			this.step(1);
 		} else if (event.key === 'Escape' && this.shell.dataset.navOpen === 'true') {
@@ -400,6 +448,9 @@ export class WikiSiteApp {
 			if (newTab) {
 				this.bridge.post({ type: 'openInNewTab', uri: link.dataset.uri });
 			} else {
+				if (this.search.element.contains(link)) {
+					this.leaveSearch();
+				}
 				this.go({ kind: 'page', uri: link.dataset.uri });
 				this.setNavOpen(false);
 			}
@@ -426,6 +477,11 @@ export class WikiSiteApp {
 	}
 
 	private setNavOpen(open: boolean): void {
+		const nav = document.activeElement?.closest(`#${NAV_ID}`);
+		if (nav && !open && this.shell.dataset.navOpen === 'true') {
+			// The narrow navigation hides, and would take the focus with it.
+			moveFocus(this.navToggle);
+		}
 		this.shell.dataset.navOpen = String(open);
 		this.navToggle.setAttribute('aria-expanded', String(open));
 		this.navToggle.setAttribute('aria-label', open ? 'Hide navigation' : 'Show navigation');
@@ -433,8 +489,17 @@ export class WikiSiteApp {
 
 	private step(direction: -1 | 1): void {
 		const route = direction < 0 ? this.history.back() : this.history.forward();
-		if (route) {
-			this.show();
+		if (!route) {
+			return;
+		}
+		const buttons = [this.backButton, this.forwardButton];
+		const [used, other] = direction < 0 ? buttons : buttons.reverse();
+		const held = document.activeElement === used;
+		this.show();
+
+		// A button that turns itself off loses the focus.
+		if (held && used.disabled) {
+			moveFocus(other);
 		}
 	}
 
@@ -448,6 +513,10 @@ export class WikiSiteApp {
 		const route = this.history.current ?? { kind: 'home' };
 		const uri = this.shownPageUri();
 		if (uri) {
+			if (this.page?.uri !== uri) {
+				// Emptied, so a page with the same title as the last one is read out too.
+				this.say('');
+			}
 			this.page = undefined;
 			this.nav.setActive(uri);
 			this.main.setAttribute('aria-busy', 'true');
@@ -459,10 +528,9 @@ export class WikiSiteApp {
 		this.page = undefined;
 		this.main.removeAttribute('aria-busy');
 		this.nav.setActive(undefined);
-		this.toc.clear();
 		if (route.kind === 'search') {
 			this.search.setQuery(route.query);
-			this.main.replaceChildren(loadingView(`Searching for “${route.query}”…`));
+			this.fill(loadingView(`Searching for “${route.query}”…`));
 			this.setTitle(`Search: ${route.query}`);
 			this.bridge.post({ type: 'search', query: route.query });
 			return;
@@ -470,11 +538,44 @@ export class WikiSiteApp {
 		this.bridge.post({ type: 'landing' });
 		const name = this.site?.name ?? 'Workspace Wiki';
 		this.setTitle(name);
-		this.main.replaceChildren(
-			this.treeKnown
-				? landingView(name, this.tree, this.site?.external)
-				: loadingView('Looking for the home page…'),
-		);
+		if (this.treeKnown) {
+			this.fill(landingView(name, this.tree, this.site?.external), name);
+		} else {
+			this.fill(loadingView('Looking for the home page…'));
+		}
+	}
+
+	/**
+	 * Replaces the main area, clears its outline, and announces it. Focus in either moves to the new title.
+	 *
+	 * @param view The new contents
+	 * @param said What a screen reader says of it
+	 */
+	private fill(view: HTMLElement, said = view.textContent ?? ''): void {
+		const held = document.activeElement?.closest('.wiki-main, .wiki-toc');
+		this.toc.clear();
+		this.main.replaceChildren(view);
+		if (held) {
+			moveFocus(this.mainTitle());
+		}
+		this.say(said);
+	}
+
+	/** The title of what is shown, or the main area while it has none. */
+	private mainTitle(): HTMLElement {
+		return this.main.querySelector<HTMLElement>('.page-title') ?? this.main;
+	}
+
+	/** Moves the focus from the search field to the main area, where the page or results chosen appear. */
+	private leaveSearch(): void {
+		moveFocus(this.mainTitle());
+	}
+
+	/** Has a screen reader read a message, unless it is the one read last. */
+	private say(message: string): void {
+		if (this.status.textContent !== message) {
+			this.status.textContent = message;
+		}
 	}
 
 	private saveState(): void {
@@ -503,6 +604,7 @@ export class WikiSiteApp {
 	}
 
 	private setTitle(title: string): void {
+		document.title = title;
 		this.bridge.post({ type: 'title', title });
 	}
 
@@ -516,8 +618,10 @@ export class WikiSiteApp {
 	/** Stops work the shown page started before something replaces it. */
 	private release(): void {
 		this.media.release();
-		this.releasePage?.();
-		this.releasePage = undefined;
+		this.stopDrawing?.();
+		this.stopDrawing = undefined;
+		this.stopWatching?.();
+		this.stopWatching = undefined;
 	}
 
 	private renderPage(page: PageData, fragment: string | undefined): void {
@@ -529,7 +633,7 @@ export class WikiSiteApp {
 		this.setTitle(page.external && this.site ? `${page.title} · ${this.site.name}` : page.title);
 
 		const { article, body } = pageView(page, this.tree, this.site?.external?.repository);
-		this.main.replaceChildren(article);
+		this.fill(article, page.title);
 		this.nav.setActive(page.uri);
 		this.toc.render(body);
 		if (page.external) {
@@ -539,15 +643,23 @@ export class WikiSiteApp {
 		if (kept !== undefined) {
 			this.main.scrollTop = kept;
 		} else if (fragment) {
-			this.scrollToFragment(fragment);
+			this.scrollToFragment(fragment, this.main.contains(document.activeElement));
 		} else {
 			this.main.scrollTop = 0;
 		}
 
-		this.releasePage = renderMermaid(body, {
+		this.drawDiagrams(body);
+		this.stopWatching = watchScrollers(body);
+	}
+
+	/** Draws a page's diagrams, or draws them again, for the current colour theme and motion setting. */
+	private drawDiagrams(body: HTMLElement): void {
+		this.stopDrawing?.();
+		this.drawnFor = this.diagramLook();
+		this.stopDrawing = renderMermaid(body, {
 			src: this.options.mermaidSrc,
 			nonce: this.options.nonce,
-			dark: this.isDark(),
+			...this.drawnFor,
 			onDraw: (diagram) => {
 				// VS Code ignores its shortcuts while a diagram's frame has the focus. Text selected in it stays selected.
 				diagram.addEventListener('click', () => {
@@ -560,7 +672,14 @@ export class WikiSiteApp {
 		});
 	}
 
+	private diagramLook(): { dark: boolean; still: boolean } {
+		return { dark: this.isDark(), still: document.body.classList.contains('vscode-reduce-motion') };
+	}
+
 	private isDark(): boolean {
+		if (matchMedia('(forced-colors: active)').matches) {
+			return matchMedia('(prefers-color-scheme: dark)').matches;
+		}
 		const theme = this.shell.dataset.wikiTheme;
 		if (theme === 'slate') {
 			return true;
@@ -580,12 +699,16 @@ export class WikiSiteApp {
 	 * itself uses can never be the target.
 	 *
 	 * @param fragment The id, as written after `#`
+	 * @param takeFocus Whether the focus moves there too, as it does for a link followed
 	 */
-	private scrollToFragment(fragment: string): void {
+	private scrollToFragment(fragment: string, takeFocus = true): void {
 		const find = (id: string) => this.main.querySelector<HTMLElement>(`#${CSS.escape(id)}`);
 		const target = find(fragment) ?? find(fragment.toLowerCase());
 		if (target) {
 			target.scrollIntoView({ block: 'start' });
+			if (takeFocus) {
+				moveFocus(target);
+			}
 			target.classList.add('target-flash');
 			setTimeout(() => target.classList.remove('target-flash'), 1200);
 		}

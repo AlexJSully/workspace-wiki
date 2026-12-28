@@ -24,6 +24,7 @@ function requireWorkspaceFolder(): vscode.Uri {
 }
 
 test('activates the extension in the web extension host', async () => {
+	// Find the extension and activate it, unless the host already has.
 	const extension = vscode.extensions.getExtension('alexjsully.workspace-wiki');
 	ok(extension, 'Extension should be present in the web host');
 
@@ -31,6 +32,7 @@ test('activates the extension in the web extension host', async () => {
 		await extension.activate();
 	}
 
+	// It is running.
 	ok(extension.isActive, 'Extension should activate');
 });
 
@@ -70,6 +72,7 @@ test('reads front matter through workspace.fs', async () => {
 test('scans documents and builds a tree carrying the workspace scheme', async () => {
 	const folderUri = requireWorkspaceFolder();
 
+	// Scan the workspace, where every file keeps the scheme of its folder.
 	const uris = await scanWorkspaceDocs(vscode.workspace);
 	ok(uris.length > 0, 'Scan should discover documents');
 
@@ -77,6 +80,7 @@ test('scans documents and builds a tree carrying the workspace scheme', async ()
 		strictEqual(uri.scheme, folderUri.scheme, 'Discovered URIs should keep the workspace scheme');
 	}
 
+	// Build the tree of those files.
 	const tree = await buildTree(uris);
 	ok(tree.length > 0, 'Tree should have root nodes');
 
@@ -95,6 +99,7 @@ test('scans documents and builds a tree carrying the workspace scheme', async ()
 		}
 	};
 
+	// Every node of it keeps the scheme too.
 	assertNodeUris(tree);
 });
 
@@ -105,6 +110,7 @@ test('discovers and applies .gitignore rules', async () => {
 	// `.gitignore` would leave the extension silently unfiltered.
 	const index = await buildIgnoreIndex(vscode.workspace, []);
 
+	// A file and the contents of a folder that it names are ignored.
 	strictEqual(
 		index.isIgnored(vscode.Uri.joinPath(folderUri, 'ignore-me.md')),
 		true,
@@ -115,6 +121,8 @@ test('discovers and applies .gitignore rules', async () => {
 		true,
 		'A file inside an ignored folder should be reported ignored',
 	);
+
+	// A file it does not name is kept.
 	strictEqual(
 		index.isIgnored(vscode.Uri.joinPath(folderUri, 'README.md')),
 		false,
@@ -127,6 +135,7 @@ test('opens the Wiki Site in a webview tab', async () => {
 		tab.input instanceof vscode.TabInputWebview && tab.input.viewType.endsWith('workspaceWiki.site');
 	const siteTabs = () => vscode.window.tabGroups.all.flatMap((group) => group.tabs).filter(isSiteTab);
 
+	// Open the site.
 	await vscode.commands.executeCommand('workspace-wiki.openSite');
 
 	// The tab appears once the workbench has created the panel, which is not synchronous with the command.
@@ -136,6 +145,7 @@ test('opens the Wiki Site in a webview tab', async () => {
 	}
 	strictEqual(siteTabs().length, 1, 'The Wiki Site should open in one webview tab');
 
+	// Close it, so the next test starts without it.
 	await vscode.window.tabGroups.close(siteTabs());
 });
 

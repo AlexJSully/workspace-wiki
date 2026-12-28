@@ -52,7 +52,7 @@ describe('WikiSiteTab messages', () => {
 		await settle();
 
 		const [init] = sent(panelAt(), 'init');
-		expect(init.site).toEqual({ name: 'workspace-root', theme: 'vscode', customCss: [] });
+		expect(init.site).toEqual({ name: 'workspace-root', theme: 'vscode', customCss: [], searchShortcut: true });
 		expect(init.route).toEqual({ kind: 'page', uri: GUIDE });
 		expect(init.complete).toBe(true);
 		expect(init.tree.map((node) => node.uri)).toEqual([README, 'file:///workspace-root/docs']);

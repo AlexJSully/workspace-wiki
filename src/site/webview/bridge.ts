@@ -3,8 +3,8 @@ import type { HostToView, ViewToHost } from '@site/protocol';
 /**
  * The webview's only route to its host.
  *
- * In VS Code it wraps `acquireVsCodeApi()`; in the Cypress harness a fake host implements it, so
- * the same app code runs in both.
+ * It wraps `acquireVsCodeApi()`, which VS Code supplies and the Cypress harness stands in for, so the same
+ * app code runs in both.
  */
 export interface HostBridge {
 	/** Sends a message to the host. */

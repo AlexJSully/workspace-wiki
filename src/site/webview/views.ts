@@ -224,13 +224,11 @@ export function messageView(title: string, detail: string): HTMLElement {
 }
 
 /**
- * Builds a status line shown while something loads.
+ * Builds a line shown while something loads.
  *
  * @param text What is loading
- * @returns The status line
+ * @returns The line
  */
 export function loadingView(text: string): HTMLElement {
-	const note = el('p', 'loading', text);
-	note.setAttribute('role', 'status');
-	return note;
+	return el('p', 'loading', text);
 }

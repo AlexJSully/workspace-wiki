@@ -14,7 +14,7 @@ The site has an extension-host half and a webview half, joined by the messages i
 | [`commands.ts`](../../src/site/commands.ts)                   | Extension host | Registers the right-click menu commands                                                                 |
 | [`pageContent.ts`](../../src/site/pageContent.ts)             | Extension host | Classifies a file and reads it through `workspace.fs`                                                   |
 | [`search.ts`](../../src/site/search.ts)                       | Extension host | `SearchIndex`, which reads document text once the tree is loaded and keeps it until the files change    |
-| [`searchDocs.ts`](../../src/site/searchDocs.ts)               | Both           | Ranking and snippets, free of the `vscode` module so the Cypress harness runs the same code             |
+| [`searchDocs.ts`](../../src/site/searchDocs.ts)               | Both           | Ranking and snippets, free of the `vscode` module                                                       |
 | [`links.ts`](../../src/site/links.ts)                         | Extension host | Resolves a link written in a page to a wiki page, a workspace file, or an external URL                  |
 | [`branding.ts`](../../src/site/branding.ts)                   | Extension host | Finds the logo for the header and tab                                                                   |
 | [`linkWarning.ts`](../../src/site/linkWarning.ts)             | Extension host | Asks before a link out of another source's wiki opens                                                   |
@@ -22,6 +22,7 @@ The site has an extension-host half and a webview half, joined by the messages i
 | [`webview/navTree.ts`](../../src/site/webview/navTree.ts)     | Webview        | The navigation tree, rebuilt as the tree grows and updated in place as pages change; the breadcrumbs    |
 | [`webview/searchBox.ts`](../../src/site/webview/searchBox.ts) | Webview        | The header search box and its title suggestions                                                         |
 | [`webview/toc.ts`](../../src/site/webview/toc.ts)             | Webview        | The "On this page" outline                                                                              |
+| [`webview/scrollers.ts`](../../src/site/webview/scrollers.ts) | Webview        | Makes the code blocks and tables that scroll sideways named Tab stops                                   |
 | [`webview/views.ts`](../../src/site/webview/views.ts)         | Webview        | The page body, the open buttons, and the landing, results, message, and loading views                   |
 | [`webview/render.ts`](../../src/site/webview/render.ts)       | Webview        | Renders Markdown with markdown-it, sanitizes with DOMPurify, highlights with highlight.js               |
 | [`webview/pageMedia.ts`](../../src/site/webview/pageMedia.ts) | Webview        | Placeholders, the warning bar, and the loaded images of another source's pages                          |
@@ -160,8 +161,8 @@ A document whose first element is an `<h1>` keeps it as the page title. Otherwis
 | Middle click an external link                     | Opens it in a new tab of VS Code's integrated browser (`workbench.action.browser.open`); where VS Code has no integrated browser, in the Simple Browser (`simpleBrowser.api.open`); where it has neither, the default browser |
 | Click a link to a workspace file outside the wiki | Opens the file in its editor                                                                                                                                                                                                  |
 | Right click a page or link                        | VS Code's menu with the commands below                                                                                                                                                                                        |
-| `/` or Ctrl/Cmd+K                                 | Focuses search                                                                                                                                                                                                                |
-| Alt+Left / Alt+Right                              | Back / forward                                                                                                                                                                                                                |
+| `/` or Ctrl/Cmd+K                                 | Focuses search; `workspaceWiki.site.searchShortcut` turns `/` off                                                                                                                                                             |
+| Alt+Left / Alt+Right                              | Back / forward. On macOS, Option+Arrow moves by a word while typing in the search box                                                                                                                                         |
 
 The right-click menu is contributed to `webview/context` in [`package.json`](../../package.json). Each element carries a `data-vscode-context` naming either a page (`webviewSection: "doc"`) or an external link (`webviewSection: "external"`):
 
@@ -169,6 +170,21 @@ The right-click menu is contributed to `webview/context` in [`package.json`](../
 - On an external link: **Open in Default Browser**, **Open in Integrated Browser**, **Copy Link Address**.
 
 A link written in a page carries its raw `href` and the page it is on, and the command resolves it with the same [`resolveDocLink`](../../src/site/links.ts) a click uses.
+
+## Accessibility
+
+The site targets [WCAG 2.2](https://www.w3.org/TR/WCAG22/) level AA. [`accessibility.cy.ts`](../../cypress/e2e/accessibility.cy.ts) and, for colour theme changes, [`branding-themes.cy.ts`](../../cypress/e2e/branding-themes.cy.ts) test the behaviours below. [`theme-vision.cy.ts`](../../cypress/e2e/theme-vision.cy.ts) measures the contrast of every theme.
+
+- **Focus:** when what holds the focus is replaced, the focus moves to the title of what replaces it. A link to a heading moves it to that heading. Choosing a page or a search from the search box moves it to the title of what opens. [`moveFocus`](../../src/site/webview/dom.ts) does nothing while the reader is typing elsewhere in VS Code, so a save beside the site leaves the focus in the editor.
+- **Tab stops:** **Skip to content** is the first one. A code block or table is one only while it scrolls sideways, and a diagram only when it holds a link.
+- **Announcements:** one `role="status"` element says the page shown, the number of search results, and a page or image that could not be shown.
+- **Contrast:** text reaches 4.5:1, and focus rings, the edge of the search field, icons, and marks reach 3:1. The `vscode` theme mixes the text colour into muted text, links, focus rings, the edge of the search field, and two syntax colours, because VS Code's default themes define some of those below these limits.
+- **Colour vision:** the current page has a bar beside it, the heading being read is bold, the selected suggestion is outlined, and search matches and links in text are underlined, so none relies on colour alone. `paper`, `slate`, and `lagoon` also reach the contrast above with protanopia, deuteranopia, tritanopia, and achromatopsia simulated. WCAG sets no such limit, and the colours VS Code supplies are held only to the contrast above.
+- **Zoom and narrow windows:** at 1100px and below, the outline moves above the page and stays closed until opened. At 760px and below, the navigation opens from a button.
+- **Display settings:** forced colours keep the marks for the current page, the selected suggestion, and external links. Reduced motion, from the operating system or from VS Code's `workbench.reduceMotion`, stops transitions and animated diagrams.
+- **Colour theme changes:** the site follows a VS Code theme change while it is open and draws the page's diagrams again in place when it switches between light and dark. The page itself is not rendered again, so the focus and scroll position stay.
+
+Skipped heading levels and missing image descriptions in a document are shown as written.
 
 ## Links
 
@@ -265,6 +281,6 @@ sequenceDiagram
 
 ## Testing
 
-- Jest covers the host modules and the webview helpers beside each file, for example [`sitePanel.test.ts`](../../src/site/sitePanel.test.ts), [`siteTab.test.ts`](../../src/site/siteTab.test.ts), and [`helpers.test.ts`](../../src/site/webview/helpers.test.ts). Shared setup lives in [`src/test/site.ts`](../../src/test/site.ts).
+- Jest covers the host modules and the webview modules beside each file, for example [`sitePanel.test.ts`](../../src/site/sitePanel.test.ts), [`siteTab.test.ts`](../../src/site/siteTab.test.ts), and [`app.test.ts`](../../src/site/webview/app.test.ts). Shared setup lives in [`src/test/site.ts`](../../src/test/site.ts) for the host and [`src/test/browserApis.ts`](../../src/test/browserApis.ts) for the webview.
 - [`extension.e2e.test.ts`](../../src/extension.e2e.test.ts) and the [web suite](../../src/test/web/index.ts) open the site in desktop VS Code and in the browser host.
-- Cypress drives the webview itself through a standalone harness; see [Testing](../usage/testing.md#wiki-site-webview-tests-cypress).
+- Cypress drives the webview and its host through a standalone harness; see [Testing](../usage/testing.md#wiki-site-webview-tests-cypress).

@@ -1,6 +1,7 @@
 /*
  * Stand-ins for the `--vscode-*` variables VS Code injects into a webview, taken from the Light
- * Modern, Dark Modern, and High Contrast themes, so the `vscode` site theme renders as it would.
+ * Modern, Dark Modern, Light 2026, Dark 2026, High Contrast, and High Contrast Light themes, so the
+ * `vscode` site theme renders as it would. A colour a theme leaves out is VS Code's default for its kind.
  */
 body {
 	margin: 0;
@@ -17,7 +18,7 @@ body.vscode-light {
 	--vscode-editor-font-family: Menlo, Monaco, 'Courier New', monospace;
 	--vscode-editor-background: #ffffff;
 	--vscode-editor-foreground: #3b3b3b;
-	--vscode-descriptionForeground: #5f5f5f;
+	--vscode-descriptionForeground: #3b3b3b;
 	--vscode-panel-border: #e5e5e5;
 	--vscode-textLink-foreground: #005fb8;
 	--vscode-textLink-activeForeground: #005fb8;
@@ -37,7 +38,14 @@ body.vscode-light {
 	--vscode-button-hoverBackground: #0258a8;
 	--vscode-button-secondaryBackground: #e5e5e5;
 	--vscode-button-secondaryForeground: #3b3b3b;
+	--vscode-editor-findMatchHighlightBackground: rgba(234, 92, 0, 0.333);
 	--vscode-widget-shadow: rgba(0, 0, 0, 0.16);
+	--vscode-symbolIcon-keywordForeground: #3b3b3b;
+	--vscode-debugTokenExpression-string: #a31515;
+	--vscode-debugTokenExpression-number: #098658;
+	--vscode-symbolIcon-functionForeground: #652d90;
+	--vscode-symbolIcon-classForeground: #d67e00;
+	--vscode-symbolIcon-propertyForeground: #3b3b3b;
 }
 
 body.vscode-dark {
@@ -63,15 +71,68 @@ body.vscode-dark {
 	--vscode-button-background: #0078d4;
 	--vscode-button-foreground: #ffffff;
 	--vscode-button-hoverBackground: #026ec1;
-	--vscode-button-secondaryBackground: #313131;
+	--vscode-button-secondaryBackground: rgba(0, 0, 0, 0);
 	--vscode-button-secondaryForeground: #cccccc;
+	--vscode-editor-findMatchHighlightBackground: rgba(234, 92, 0, 0.333);
 	--vscode-widget-shadow: rgba(0, 0, 0, 0.36);
-	--vscode-symbolIcon-keywordForeground: #569cd6;
+	--vscode-symbolIcon-keywordForeground: #cccccc;
 	--vscode-debugTokenExpression-string: #ce9178;
 	--vscode-debugTokenExpression-number: #b5cea8;
-	--vscode-symbolIcon-functionForeground: #dcdcaa;
-	--vscode-symbolIcon-classForeground: #4ec9b0;
-	--vscode-symbolIcon-propertyForeground: #9cdcfe;
+	--vscode-symbolIcon-functionForeground: #b180d7;
+	--vscode-symbolIcon-classForeground: #ee9d28;
+	--vscode-symbolIcon-propertyForeground: #cccccc;
+}
+
+/* VS Code's default themes, which change only these colours of the Modern ones. */
+body.vscode-light.light-2026 {
+	--vscode-editor-foreground: #202020;
+	--vscode-descriptionForeground: #606060;
+	--vscode-panel-border: #f0f1f2;
+	--vscode-textLink-foreground: #0069cc;
+	--vscode-textLink-activeForeground: #0069cc;
+	--vscode-sideBar-background: #fafafd;
+	--vscode-sideBar-foreground: #202020;
+	--vscode-sideBarTitle-foreground: #202020;
+	--vscode-list-activeSelectionBackground: rgba(0, 0, 0, 0.145);
+	--vscode-list-activeSelectionForeground: #202020;
+	--vscode-list-hoverBackground: rgba(0, 0, 0, 0.078);
+	--vscode-input-foreground: #202020;
+	--vscode-input-border: rgba(216, 216, 216, 0.4);
+	--vscode-focusBorder: #0069cc;
+	--vscode-textCodeBlock-background: #eaeaea;
+	--vscode-button-background: #0069cc;
+	--vscode-button-hoverBackground: #0063c1;
+	--vscode-button-secondaryBackground: #eaeaea;
+	--vscode-button-secondaryForeground: #202020;
+	--vscode-editor-findMatchHighlightBackground: rgba(0, 105, 204, 0.102);
+	--vscode-widget-shadow: rgba(0, 0, 0, 0);
+	--vscode-symbolIcon-keywordForeground: #202020;
+	--vscode-symbolIcon-propertyForeground: #202020;
+}
+
+body.vscode-dark.dark-2026 {
+	--vscode-editor-background: #121314;
+	--vscode-editor-foreground: #bbbebf;
+	--vscode-descriptionForeground: #8c8c8c;
+	--vscode-panel-border: #2a2b2c;
+	--vscode-textLink-foreground: #48a0c7;
+	--vscode-textLink-activeForeground: #53a5ca;
+	--vscode-sideBar-background: #191a1b;
+	--vscode-sideBar-foreground: #bfbfbf;
+	--vscode-sideBarTitle-foreground: #bfbfbf;
+	--vscode-list-activeSelectionBackground: rgba(255, 255, 255, 0.133);
+	--vscode-list-activeSelectionForeground: #ededed;
+	--vscode-list-hoverBackground: rgba(255, 255, 255, 0.078);
+	--vscode-input-background: #191a1b;
+	--vscode-input-foreground: #bfbfbf;
+	--vscode-input-border: #333536;
+	--vscode-focusBorder: rgba(57, 148, 188, 0.702);
+	--vscode-textCodeBlock-background: #242526;
+	--vscode-button-background: #297aa0;
+	--vscode-button-hoverBackground: #2b7da3;
+	--vscode-editor-findMatchHighlightBackground: rgba(39, 103, 130, 0.502);
+	--vscode-symbolIcon-keywordForeground: #bfbfbf;
+	--vscode-symbolIcon-propertyForeground: #bfbfbf;
 }
 
 body.vscode-high-contrast {
@@ -84,8 +145,7 @@ body.vscode-high-contrast {
 	--vscode-textLink-foreground: #21a6ff;
 	--vscode-sideBar-background: #000000;
 	--vscode-sideBar-foreground: #ffffff;
-	--vscode-list-activeSelectionBackground: #000000;
-	--vscode-list-hoverBackground: #000000;
+	--vscode-list-hoverBackground: rgba(255, 255, 255, 0.1);
 	--vscode-input-background: #000000;
 	--vscode-input-foreground: #ffffff;
 	--vscode-input-border: #6fc3df;
@@ -93,6 +153,45 @@ body.vscode-high-contrast {
 	--vscode-textCodeBlock-background: #000000;
 	--vscode-button-background: #000000;
 	--vscode-button-foreground: #ffffff;
+	--vscode-button-hoverBackground: #000000;
 	--vscode-button-secondaryBackground: #000000;
 	--vscode-button-secondaryForeground: #ffffff;
+	--vscode-editor-findMatchHighlightBackground: rgba(243, 133, 24, 0.35);
+	--vscode-symbolIcon-keywordForeground: #ffffff;
+	--vscode-debugTokenExpression-string: #f48771;
+	--vscode-debugTokenExpression-number: #89d185;
+	--vscode-symbolIcon-functionForeground: #b180d7;
+	--vscode-symbolIcon-classForeground: #ee9d28;
+	--vscode-symbolIcon-propertyForeground: #ffffff;
+}
+
+/* VS Code gives a light high-contrast theme both high-contrast classes. */
+body.vscode-high-contrast.vscode-high-contrast-light {
+	--vscode-editor-background: #ffffff;
+	--vscode-editor-foreground: #292929;
+	--vscode-descriptionForeground: rgba(41, 41, 41, 0.7);
+	--vscode-panel-border: #0f4a85;
+	--vscode-textLink-foreground: #0f4a85;
+	--vscode-textLink-activeForeground: #0f4a85;
+	--vscode-sideBar-background: #ffffff;
+	--vscode-sideBar-foreground: #292929;
+	--vscode-list-activeSelectionBackground: rgba(15, 74, 133, 0.1);
+	--vscode-list-hoverBackground: rgba(15, 74, 133, 0.1);
+	--vscode-input-background: #ffffff;
+	--vscode-input-foreground: #292929;
+	--vscode-input-border: #0f4a85;
+	--vscode-focusBorder: #006bbd;
+	--vscode-textCodeBlock-background: #f2f2f2;
+	--vscode-button-background: #0f4a85;
+	--vscode-button-foreground: #ffffff;
+	--vscode-button-hoverBackground: #0f4a85;
+	--vscode-button-secondaryBackground: #ffffff;
+	--vscode-button-secondaryForeground: #292929;
+	--vscode-editor-findMatchHighlightBackground: rgba(0, 107, 189, 0.35);
+	--vscode-symbolIcon-keywordForeground: #292929;
+	--vscode-debugTokenExpression-string: #a31515;
+	--vscode-debugTokenExpression-number: #098658;
+	--vscode-symbolIcon-functionForeground: #652d90;
+	--vscode-symbolIcon-classForeground: #d67e00;
+	--vscode-symbolIcon-propertyForeground: #292929;
 }

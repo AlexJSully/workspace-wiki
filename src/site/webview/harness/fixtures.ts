@@ -1,5 +1,6 @@
 /**
- * The workspace the Cypress harness pretends to be: a small docs tree and the page each node renders.
+ * The workspace the Cypress harness pretends to be: its files, and the tree and pages the extension makes
+ * of them, which `harness.test.ts` compares with what the extension sends.
  */
 import type { PageData, SiteNode } from '@site/protocol';
 
@@ -104,6 +105,8 @@ export function scan(root: string): string[] {
 <span data-vscode-context='{"webviewSection":"doc","uri":"vscode://evil/x"}' data-uri="file:///etc/hosts" id="spoofed-context">Spoofed context</span>
 `;
 
+const INDEX = 'Start with the [architecture](architecture.md).\n';
+
 const API_HTML = `<!doctype html>
 <html>
 <head><title>API</title><script>window.__xss = 3;</script><style>.page { display: none; }</style></head>
@@ -152,15 +155,56 @@ flowchart LR
 [Safe text](https://\u0430pple.com/)
 `;
 
+/** Longer than the part of a file that is shown. */
+const NOTES = 'First line of a long file.\n'.repeat(40_000);
+
+const DIAGRAM = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20"/></svg>';
+
+/**
+ * The files of the pretend workspace.
+ *
+ * @param fixture The tree they make, one of {@link TREES}
+ * @param repository Whether the workspace is a repository opened beside it
+ * @returns The text of each file by its path; blank for one the page loads from the harness's own copy
+ */
+export function files(fixture = 'default', repository = false): Map<string, string> {
+	const branding: [string, string][] = [
+		['custom.css', ''],
+		['logo.svg', ''],
+	];
+	if (fixture === 'empty') {
+		return new Map(branding);
+	}
+
+	const held = new Map([
+		...branding,
+		['README.md', README],
+		['getting-started.md', `---\ndescription: Install and first run\n---\n${GETTING_STARTED}`],
+		['docs/index.md', INDEX],
+		['docs/architecture.md', repository ? ARCHITECTURE + REPOSITORY_MEDIA : ARCHITECTURE],
+		['docs/api.html', API_HTML],
+		['docs/images/diagram.svg', DIAGRAM],
+		['src/data.xlsx', ''],
+		['src/diagram.svg', DIAGRAM],
+		['src/doc.go', DOC_GO],
+		['src/manual.pdf', ''],
+		['src/notes.txt', NOTES],
+	]);
+	if (fixture === 'noReadme') {
+		held.delete('README.md');
+	}
+	return held;
+}
+
 /** The full tree, as the extension would send it for the pretend workspace. */
 export function fullTree(): SiteNode[] {
 	return [
 		file('README.md', 'README', { isReadme: true }),
 		file('getting-started.md', 'Getting Started', { description: 'Install and first run' }),
 		folder('docs', 'Docs', [
-			file('docs/index.md', 'Index', { isIndex: true }),
 			file('docs/api.html', 'API'),
 			file('docs/architecture.md', 'Architecture'),
+			file('docs/index.md', 'Index', { isIndex: true }),
 		]),
 		folder('src', 'Src', [
 			file('src/data.xlsx', 'Data'),
@@ -183,10 +227,9 @@ export const TREES: Record<string, () => SiteNode[]> = {
  * The page the extension would send for each document.
  *
  * @param origin The harness's origin, where fixture images are served
- * @param external Whether the pretend workspace is a repository opened beside it
  * @returns Pages keyed by URI
  */
-export function pages(origin: string, external = false): Map<string, PageData> {
+export function pages(origin: string): Map<string, PageData> {
 	const base = `${origin}/fixtures`;
 	const page = (path: string, title: string, data: Partial<PageData>): [string, PageData] => {
 		const folderPath = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
@@ -200,7 +243,6 @@ export function pages(origin: string, external = false): Map<string, PageData> {
 				resourceBase: folderPath ? `${base}/${folderPath}` : base,
 				rootBase: base,
 				...data,
-				...(external && { external, resourceBase: '', rootBase: '' }),
 			},
 		];
 	};
@@ -211,9 +253,9 @@ export function pages(origin: string, external = false): Map<string, PageData> {
 			content: GETTING_STARTED,
 			description: 'Install and first run',
 		}),
-		page('docs/index.md', 'Index', { content: 'Start with the [architecture](architecture.md).\n' }),
+		page('docs/index.md', 'Index', { content: INDEX }),
 		page('docs/architecture.md', 'Architecture', {
-			content: external ? ARCHITECTURE + REPOSITORY_MEDIA : ARCHITECTURE,
+			content: ARCHITECTURE,
 		}),
 		page('docs/api.html', 'API', { kind: 'html', content: API_HTML }),
 		page('src/doc.go', 'Doc', { kind: 'code', language: 'go', content: DOC_GO }),
@@ -221,12 +263,12 @@ export function pages(origin: string, external = false): Map<string, PageData> {
 		page('src/data.xlsx', 'Data', { kind: 'binary' }),
 		page('src/diagram.svg', 'Diagram', {
 			kind: 'image',
-			fileSrc: external ? 'diagram.svg' : `${base}/src/diagram.svg`,
+			fileSrc: `${base}/src/diagram.svg`,
 		}),
 		page('src/notes.txt', 'Notes', {
 			kind: 'code',
 			language: 'txt',
-			content: 'First line of a long file.\n',
+			content: NOTES.slice(0, 1024 * 1024),
 			truncated: true,
 		}),
 	]);

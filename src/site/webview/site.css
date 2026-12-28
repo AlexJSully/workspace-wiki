@@ -15,10 +15,16 @@
 .wiki {
 	--wiki-bg: var(--vscode-editor-background, #ffffff);
 	--wiki-fg: var(--vscode-editor-foreground, #1f2328);
-	--wiki-muted: var(--vscode-descriptionForeground, #59636e);
+	/* Part text colour, since a theme's own is chosen for its background and not for code blocks. */
+	--wiki-muted: color-mix(in srgb, var(--vscode-descriptionForeground, #59636e) 85%, var(--wiki-fg));
 	--wiki-border: var(--vscode-panel-border, var(--vscode-widget-border, rgba(128, 128, 128, 0.35)));
-	--wiki-accent: var(--vscode-textLink-foreground, #0969da);
-	--wiki-accent-strong: var(--vscode-textLink-activeForeground, var(--wiki-accent));
+	/* Part text colour, since Light 2026 gives its links too little contrast on a code background. */
+	--wiki-accent: color-mix(in srgb, var(--vscode-textLink-foreground, #0969da) 90%, var(--wiki-fg));
+	--wiki-accent-strong: color-mix(
+		in srgb,
+		var(--vscode-textLink-activeForeground, var(--vscode-textLink-foreground, #0969da)) 90%,
+		var(--wiki-fg)
+	);
 	--wiki-header-bg: var(--vscode-sideBar-background, var(--wiki-bg));
 	--wiki-header-fg: var(--vscode-sideBarTitle-foreground, var(--wiki-fg));
 	--wiki-nav-bg: var(--vscode-sideBar-background, var(--wiki-bg));
@@ -28,8 +34,10 @@
 	--wiki-nav-hover-bg: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.12));
 	--wiki-input-bg: var(--vscode-input-background, var(--wiki-bg));
 	--wiki-input-fg: var(--vscode-input-foreground, var(--wiki-fg));
-	--wiki-input-border: var(--vscode-input-border, var(--wiki-border));
-	--wiki-focus: var(--vscode-focusBorder, var(--wiki-accent));
+	/* Both part text colour, since the default themes' own fall short of the 3:1 contrast an edge or a ring needs. */
+	--wiki-input-border: color-mix(in srgb, var(--vscode-input-border, var(--wiki-border)) 50%, var(--wiki-input-fg));
+	--wiki-focus: color-mix(in srgb, var(--vscode-focusBorder, var(--wiki-accent)) 85%, var(--wiki-fg));
+	--wiki-header-focus: var(--wiki-focus);
 	--wiki-code-bg: var(--vscode-textCodeBlock-background, rgba(128, 128, 128, 0.12));
 	--wiki-button-bg: var(--vscode-button-background, var(--wiki-accent));
 	--wiki-button-fg: var(--vscode-button-foreground, #ffffff);
@@ -40,10 +48,11 @@
 	--wiki-shadow: var(--vscode-widget-shadow, rgba(0, 0, 0, 0.18));
 	--wiki-tok-keyword: var(--vscode-symbolIcon-keywordForeground, #cf222e);
 	--wiki-tok-string: var(--vscode-debugTokenExpression-string, #0a3069);
-	--wiki-tok-number: var(--vscode-debugTokenExpression-number, #0550ae);
-	--wiki-tok-comment: var(--vscode-descriptionForeground, #6e7781);
+	/* VS Code's light themes give these two colours too little contrast for text, so they are part text colour. */
+	--wiki-tok-number: color-mix(in srgb, var(--vscode-debugTokenExpression-number, #0550ae) 80%, var(--wiki-fg));
+	--wiki-tok-type: color-mix(in srgb, var(--vscode-symbolIcon-classForeground, #953800) 60%, var(--wiki-fg));
+	--wiki-tok-comment: var(--wiki-muted);
 	--wiki-tok-title: var(--vscode-symbolIcon-functionForeground, #8250df);
-	--wiki-tok-type: var(--vscode-symbolIcon-classForeground, #953800);
 	--wiki-tok-attr: var(--vscode-symbolIcon-propertyForeground, #0550ae);
 	--wiki-font-body: var(--vscode-font-family, system-ui, -apple-system, 'Segoe UI', sans-serif);
 	--wiki-font-code: var(--vscode-editor-font-family, ui-monospace, 'SF Mono', Menlo, Consolas, monospace);
@@ -66,7 +75,7 @@
 	--wiki-fg: #1f2933;
 	--wiki-muted: #5b6876;
 	--wiki-border: #dde3ea;
-	--wiki-accent: #1a5fd0;
+	--wiki-accent: #1959c4;
 	--wiki-accent-strong: #134aa6;
 	--wiki-header-bg: #ffffff;
 	--wiki-header-fg: #1f2933;
@@ -77,10 +86,10 @@
 	--wiki-nav-hover-bg: #ebeff5;
 	--wiki-input-bg: #f1f4f8;
 	--wiki-input-fg: #1f2933;
-	--wiki-input-border: #d3dae3;
-	--wiki-focus: #1a5fd0;
+	--wiki-input-border: #7f8b99;
+	--wiki-focus: #1959c4;
 	--wiki-code-bg: #f3f5f8;
-	--wiki-button-bg: #1a5fd0;
+	--wiki-button-bg: #1959c4;
 	--wiki-button-fg: #ffffff;
 	--wiki-button-hover-bg: #134aa6;
 	--wiki-quiet-bg: #eef2f7;
@@ -88,9 +97,9 @@
 	--wiki-mark-bg: #fde68a;
 	--wiki-shadow: rgba(31, 41, 51, 0.14);
 	--wiki-tok-keyword: #a3236b;
-	--wiki-tok-string: #1a7f37;
+	--wiki-tok-string: #197a35;
 	--wiki-tok-number: #0b5cad;
-	--wiki-tok-comment: #6b7785;
+	--wiki-tok-comment: #626e7c;
 	--wiki-tok-title: #6639ba;
 	--wiki-tok-type: #9a4a00;
 	--wiki-tok-attr: #0b5cad;
@@ -115,12 +124,12 @@
 	--wiki-nav-hover-bg: #18212b;
 	--wiki-input-bg: #18212b;
 	--wiki-input-fg: #e6ebf1;
-	--wiki-input-border: #2c3845;
+	--wiki-input-border: #5f7082;
 	--wiki-focus: #6cb2ff;
 	--wiki-code-bg: #151c24;
 	--wiki-button-bg: #2f6fb8;
 	--wiki-button-fg: #ffffff;
-	--wiki-button-hover-bg: #3b80cf;
+	--wiki-button-hover-bg: #2a64a6;
 	--wiki-quiet-bg: #1c2530;
 	--wiki-quiet-fg: #d8dee6;
 	--wiki-mark-bg: rgba(250, 204, 21, 0.32);
@@ -142,7 +151,7 @@
 	--wiki-fg: #1d2b2a;
 	--wiki-muted: #546664;
 	--wiki-border: #d6e3e1;
-	--wiki-accent: #0f7a6c;
+	--wiki-accent: #0e7265;
 	--wiki-accent-strong: #0a5c51;
 	--wiki-header-bg: #2f7d73;
 	--wiki-header-fg: #ffffff;
@@ -154,9 +163,10 @@
 	--wiki-input-bg: #ffffff;
 	--wiki-input-fg: #1d2b2a;
 	--wiki-input-border: #ffffff;
-	--wiki-focus: #0f7a6c;
+	--wiki-focus: #0e7265;
+	--wiki-header-focus: #ffffff;
 	--wiki-code-bg: #f1f6f5;
-	--wiki-button-bg: #0f7a6c;
+	--wiki-button-bg: #0e7265;
 	--wiki-button-fg: #ffffff;
 	--wiki-button-hover-bg: #0a5c51;
 	--wiki-quiet-bg: #e8f2f0;
@@ -166,7 +176,7 @@
 	--wiki-tok-keyword: #b42363;
 	--wiki-tok-string: #1f7a3a;
 	--wiki-tok-number: #0b63a6;
-	--wiki-tok-comment: #677977;
+	--wiki-tok-comment: #60716f;
 	--wiki-tok-title: #6d3fc0;
 	--wiki-tok-type: #9a4a00;
 	--wiki-tok-attr: #0b63a6;
@@ -213,6 +223,17 @@ body {
 	outline-offset: 2px;
 }
 
+/* Text for a screen reader alone. */
+.visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
 .wiki a {
 	color: var(--wiki-accent);
 	text-decoration: none;
@@ -243,6 +264,28 @@ body {
 	flex: none;
 	position: relative;
 	z-index: 3;
+}
+
+.wiki-header :focus-visible {
+	outline-color: var(--wiki-header-focus);
+}
+
+/* The first Tab stop, kept above the window until it has the focus. */
+.wiki .skip-link {
+	position: absolute;
+	top: 0.5rem;
+	left: 0.75rem;
+	z-index: 1;
+	padding: 0.35rem 0.85rem;
+	border: 1px solid var(--wiki-border);
+	border-radius: 0.4rem;
+	background: var(--wiki-bg);
+	color: var(--wiki-fg);
+	font-weight: 600;
+}
+
+.skip-link:not(:focus) {
+	transform: translateY(-200%);
 }
 
 .brand {
@@ -296,7 +339,7 @@ body {
 
 .search-input:focus {
 	outline: 2px solid var(--wiki-focus);
-	outline-offset: -1px;
+	outline-offset: -3px;
 }
 
 .search-shortcut {
@@ -347,10 +390,16 @@ body {
 	background: var(--wiki-nav-hover-bg);
 }
 
+.suggestion[aria-selected='true'] {
+	outline: 2px solid var(--wiki-focus);
+	outline-offset: -2px;
+}
+
 .suggestion-link {
 	display: flex;
 	flex-direction: column;
 	padding: 0.4rem 0.6rem;
+	cursor: pointer;
 	color: inherit !important;
 	text-decoration: none !important;
 }
@@ -375,12 +424,14 @@ body {
 
 .history-buttons {
 	display: flex;
+	flex: none;
 	gap: 0.15rem;
 }
 
 .icon-button {
 	display: inline-grid;
 	place-items: center;
+	flex: none;
 	width: 2rem;
 	height: 2rem;
 	padding: 0;
@@ -439,7 +490,8 @@ body {
 	scroll-padding-top: 1.5rem;
 }
 
-.wiki-main:focus {
+.wiki-main:focus,
+.page-body:focus {
 	outline: none;
 }
 
@@ -507,10 +559,6 @@ body {
 	background: var(--wiki-accent);
 }
 
-.nav-list:not(.nav-group) > .nav-item > .nav-link[aria-current='page']::before {
-	display: none;
-}
-
 .chevron {
 	flex: none;
 	margin-left: auto;
@@ -556,7 +604,13 @@ body {
 	padding: 0;
 	list-style: none;
 	font-size: 0.82rem;
+	line-height: 1.5rem;
 	color: var(--wiki-muted);
+}
+
+.breadcrumbs a {
+	display: inline-block;
+	min-width: 1.5rem;
 }
 
 .breadcrumbs li + li::before {
@@ -789,8 +843,15 @@ body {
 	font-size: 0.82em;
 }
 
-.table-scroll {
+.table-scroll,
+.page-body pre:not(.mermaid) {
 	overflow-x: auto;
+}
+
+/* As wide as its longest line, so a change of font changes the size `watchScrollers` watches. */
+.page-body pre:not(.mermaid) > code {
+	display: block;
+	width: fit-content;
 }
 
 .page-body table {
@@ -831,7 +892,7 @@ body {
 		64.1% 27.1%,
 		37.5% 27.1%
 	);
-	opacity: 0.7;
+	opacity: 0.85;
 }
 
 .target-flash {
@@ -850,7 +911,6 @@ body {
 /* ---------- Code ---------- */
 
 .code-block {
-	overflow-x: auto;
 	padding: 0.9rem 1.1rem;
 	border: 1px solid var(--wiki-border);
 	border-radius: 0.5rem;
@@ -975,7 +1035,8 @@ pre.mermaid iframe {
 
 .mermaid-error {
 	margin-top: -0.6rem;
-	color: var(--vscode-errorForeground, #d1242f);
+	padding-left: 0.75rem;
+	border-left: 3px solid var(--vscode-errorForeground, #d1242f);
 	font-size: 0.85rem;
 }
 
@@ -1012,8 +1073,16 @@ pre.mermaid iframe {
 
 /* ---------- On this page ---------- */
 
+.wiki-toc summary {
+	min-height: 1.5rem;
+	margin-bottom: 0.4rem;
+	line-height: 1.5rem;
+	cursor: pointer;
+}
+
 .toc-heading {
-	margin: 0 0 0.6rem;
+	display: inline;
+	margin: 0;
 	font-size: 0.82rem;
 	font-weight: 650;
 	color: var(--wiki-fg);
@@ -1085,6 +1154,7 @@ pre.mermaid iframe {
 }
 
 .result-title {
+	display: inline-block;
 	font-size: 1.08rem;
 	font-weight: 600;
 }
@@ -1106,24 +1176,52 @@ pre.mermaid iframe {
 	border-radius: 0.2rem;
 	background: var(--wiki-mark-bg);
 	color: inherit;
+	/* The background is too faint to mark a match on its own. */
+	text-decoration: underline;
+	text-underline-offset: 0.18em;
 }
 
 /* ---------- Narrow layouts ---------- */
 
 @media (max-width: 1100px) {
 	.wiki-body {
-		grid-template-columns: var(--wiki-nav-width) minmax(0, 1fr);
+		grid-template: auto minmax(0, 1fr) / var(--wiki-nav-width) minmax(0, 1fr);
+	}
+
+	.wiki-nav {
+		grid-row: 1 / -1;
 	}
 
 	.wiki-toc {
-		display: none;
+		grid-area: 1 / 2;
+		max-height: 40vh;
+		padding: 0.6rem 3rem;
+		border-bottom: 1px solid var(--wiki-border);
+	}
+
+	.wiki-toc details:not([open]) summary {
+		margin-bottom: 0;
+	}
+
+	.wiki-main {
+		grid-area: 2 / 2;
 	}
 }
 
 @media (max-width: 760px) {
+	.wiki-header {
+		gap: 0.5rem;
+		padding: 0 0.75rem;
+	}
+
 	.wiki-body {
 		grid-template-columns: minmax(0, 1fr);
 		position: relative;
+	}
+
+	.wiki-toc {
+		grid-column: 1;
+		padding: 0.6rem 1.25rem;
 	}
 
 	.nav-toggle {
@@ -1149,13 +1247,23 @@ pre.mermaid iframe {
 	}
 
 	.wiki-main {
+		grid-column: 1;
 		padding: 1.5rem 1.25rem 4rem;
 	}
+}
 
-	.history-buttons {
+/* Leaves the search field room for its placeholder. */
+@media (max-width: 480px) {
+	.search-shortcut {
 		display: none;
 	}
+
+	.search-input {
+		padding-right: 0.85rem;
+	}
 }
+
+/* ---------- Display settings ---------- */
 
 @media (prefers-reduced-motion: reduce) {
 	.wiki *,
@@ -1163,5 +1271,32 @@ pre.mermaid iframe {
 	.wiki *::after {
 		transition: none !important;
 		animation: none !important;
+	}
+}
+
+/* VS Code's own setting, which can ask for less motion than the operating system does. */
+body.vscode-reduce-motion .wiki *,
+body.vscode-reduce-motion .wiki *::before,
+body.vscode-reduce-motion .wiki *::after {
+	transition: none !important;
+	animation: none !important;
+}
+
+/* Forced colours drop every background and paint every border, so marks made of either name system colours. */
+@media (forced-colors: active) {
+	.nav-link[aria-current='page']::before {
+		background: Highlight;
+	}
+
+	.page-body a[data-link-kind='external']::after {
+		background: LinkText;
+	}
+
+	.toc-link {
+		border-left-color: Canvas;
+	}
+
+	.toc-link.active {
+		border-left-color: Highlight;
 	}
 }

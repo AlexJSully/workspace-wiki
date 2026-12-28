@@ -3,7 +3,7 @@ import { defineConfig } from 'cypress';
 /** Configures Cypress end-to-end runs against the Wiki Site harness at localhost:5179. */
 export default defineConfig({
 	e2e: {
-		// The harness serves the webview bundle standalone, on a fake extension host.
+		// The harness serves the webview and its host standalone, outside VS Code.
 		baseUrl: 'http://localhost:5179',
 		// Wide enough for all three columns: navigation, page, and "On this page".
 		viewportWidth: 1280,

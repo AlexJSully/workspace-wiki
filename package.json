@@ -412,6 +412,11 @@
 					"default": "",
 					"description": "Image shown beside the workspace name in the Wiki Site header and used as its tab icon, as a path relative to the first workspace folder. Leave empty to use a favicon or logo found in the workspace. A tab can only show .svg, .png, .jpg, .gif or .webp images, so an .ico appears in the header only."
 				},
+				"workspaceWiki.site.searchShortcut": {
+					"type": "boolean",
+					"default": true,
+					"description": "Move to the search field when / is pressed in the Wiki Site. Turn it off if speech input or a stray key press triggers it; Ctrl+K or Cmd+K still works."
+				},
 				"workspaceWiki.site.openOtherSources": {
 					"type": "boolean",
 					"default": true,
@@ -428,7 +433,7 @@
 		"compile:tests": "rm -rf out && npm run compile && npx esbuild src/extension.e2e.test.ts --bundle --platform=node --format=cjs --target=es2020 --external:vscode --external:mocha --outfile=out/extension.e2e.test.js",
 		"compile:tests:web": "npx esbuild src/test/web/index.ts --bundle --platform=browser --format=cjs --target=es2020 --external:vscode --outfile=out/web/index.js",
 		"harness:serve": "node esbuild.js --harness --serve",
-		"lint": "eslint src cypress cypress.config.ts",
+		"lint": "eslint src cypress scripts cypress.config.ts esbuild.test.ts",
 		"lint:markdown": "markdownlint-cli2",
 		"package": "node esbuild.js --production",
 		"package:vsix": "npm run compile && vsce package",
@@ -440,8 +445,8 @@
 		"test:cypress": "node scripts/runWithoutElectronNode.mjs start-server-and-test harness:serve http://localhost:5179 \"cypress run --e2e --browser electron\"",
 		"test:cypress:open": "node scripts/runWithoutElectronNode.mjs start-server-and-test harness:serve http://localhost:5179 \"cypress open --e2e\"",
 		"test:extension": "npm run compile:tests && vscode-test",
-		"test:jest": "jest src/",
-		"test:jest:coverage": "jest --coverage src/",
+		"test:jest": "jest",
+		"test:jest:coverage": "jest --coverage",
 		"test:web": "npm run compile && npm run compile:tests:web && vscode-test-web --browserType=chromium --quality=stable --headless --extensionDevelopmentPath=. --extensionTestsPath=out/web/index.js example",
 		"validate": "npm run compile && npm run prettier && npm run lint && npm run lint:markdown && npm run test:jest && npm run test:extension && npm run test:web && npm run test:cypress && vsce package",
 		"vscode:prepublish": "npm run package",
@@ -476,6 +481,7 @@
 		"esbuild": "^0.28.2",
 		"eslint": "^10.17.0",
 		"jest": "^30.5.2",
+		"jest-environment-jsdom": "^30.5.2",
 		"markdownlint-cli2": "^0.24.2",
 		"mocha": "^12.0.3",
 		"npm-run-all": "^4.1.5",

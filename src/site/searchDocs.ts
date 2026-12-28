@@ -1,6 +1,5 @@
 /**
- * Search ranking and snippets, free of the `vscode` module so the Cypress harness runs the same code
- * the extension does.
+ * Search ranking and snippets, free of the `vscode` module.
  */
 import type { SearchResult } from './protocol';
 

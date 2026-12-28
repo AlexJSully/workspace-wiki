@@ -146,8 +146,8 @@ async function buildWebview() {
 }
 
 /**
- * Builds the standalone page Cypress drives: the webview app on a fake host, its fixtures, the
- * site stylesheet, and Mermaid, into `out/harness`. With `--serve` it serves that folder instead
+ * Builds the standalone page Cypress drives: the webview app and its host, their fixtures, the site
+ * stylesheet, and Mermaid, into `out/harness`. With `--serve` it serves that folder instead
  * of exiting, rebuilding on each request.
  *
  * @returns {Promise<void>} Resolves once built, or once the server is listening
@@ -165,6 +165,7 @@ async function buildHarness() {
 
 	const options = {
 		...webviewOptions({ in: 'src/site/webview/harness/harness.ts', out: 'harness' }, outdir),
+		alias: { vscode: './src/site/webview/harness/vscode.ts' },
 		sourcemap: true,
 		logLevel: 'warning',
 	};
@@ -213,14 +214,15 @@ function bundledPackages(metafile) {
 }
 
 /**
- * Writes `dist/THIRD_PARTY_NOTICES.txt`: the licence of every package the bundles include, plus
+ * Writes the third-party notices: the licence of every package the bundles include, plus
  * Mermaid, which is copied in whole. Minifying drops most licence headers from the bundles, so the
  * extension package carries the notices in this file instead.
  *
  * @param {(import('esbuild').Metafile | undefined)[]} metafiles The inputs of each bundle built
+ * @param {string} outfile The file to write
  * @returns {Promise<void>} Resolves once the file is written
  */
-async function writeNotices(metafiles) {
+async function writeNotices(metafiles, outfile) {
 	const packages = new Map([['mermaid', path.resolve(MERMAID_BUNDLE, '..', '..')]]);
 	for (const metafile of metafiles) {
 		if (metafile) {
@@ -240,7 +242,7 @@ async function writeNotices(metafiles) {
 	}
 
 	await fs.writeFile(
-		'dist/THIRD_PARTY_NOTICES.txt',
+		outfile,
 		`Workspace Wiki bundles the following third-party packages.\n\n${sections.join('\n\n')}`,
 	);
 }
@@ -252,11 +254,15 @@ async function main() {
 	}
 	const metafiles = await Promise.all([...targets.map(build), buildWebview()]);
 	if (!watch) {
-		await writeNotices(metafiles);
+		await writeNotices(metafiles, 'dist/THIRD_PARTY_NOTICES.txt');
 	}
 }
 
-main().catch((e) => {
-	console.error(e);
-	process.exit(1);
-});
+if (require.main === module) {
+	main().catch((e) => {
+		console.error(e);
+		process.exit(1);
+	});
+}
+
+module.exports = { bundledPackages, esbuildProblemMatcherPlugin, writeMermaid, writeNotices };
