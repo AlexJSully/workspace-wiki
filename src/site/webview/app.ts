@@ -99,7 +99,11 @@ export class WikiSiteApp {
 
 		const skip = el('button', 'skip-link', 'Skip to content');
 		skip.type = 'button';
-		skip.addEventListener('click', () => moveFocus(this.mainTitle()));
+		skip.addEventListener('click', () => {
+			const title = this.mainTitle();
+			title.scrollIntoView({ block: 'nearest' });
+			moveFocus(title);
+		});
 
 		const header = el('header', 'wiki-header');
 		header.append(skip, this.navToggle, this.brand, this.search.element, historyButtons);

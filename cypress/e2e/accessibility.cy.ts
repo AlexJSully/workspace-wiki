@@ -214,6 +214,21 @@ describe('Accessibility', () => {
 			cy.get(byTestId('page-title')).should('have.focus');
 		});
 
+		it('brings the title back into view when skipping to it from further down the page', () => {
+			cy.openSite({ page: 'docs/architecture.md' });
+			cy.get(byTestId('page-title')).should('have.text', 'Architecture');
+			cy.get(byTestId('main')).scrollTo('bottom');
+			cy.get('.skip-link').focus().click();
+			cy.get(byTestId('page-title'))
+				.should('have.focus')
+				.and(($title) => {
+					const main = $title.closest('main')[0].getBoundingClientRect();
+					const title = $title[0].getBoundingClientRect();
+					expect(title.top).to.be.at.least(main.top);
+					expect(title.bottom).to.be.at.most(main.bottom);
+				});
+		});
+
 		it('shows a white ring on the teal header', () => {
 			cy.openSite({ theme: 'lagoon' });
 			cy.get(byTestId('brand')).focus().should('have.css', 'outline-color', 'rgb(255, 255, 255)');
@@ -252,6 +267,18 @@ describe('Accessibility', () => {
 			cy.get('.wiki').invoke('attr', 'style', '--wiki-content-width: 200rem');
 			cy.get('.code-block').first().should('not.have.attr', 'tabindex');
 			cy.get('.code-block').first().should('not.have.attr', 'role');
+		});
+
+		it('keeps the role and name a document gives its own preformatted text', () => {
+			const drawing = (id: string, text: string) =>
+				`<pre id="${id}" role="img" aria-label="Client and server">${text}</pre>`;
+			cy.openSite();
+			showMarkdown(`# Drawings\n\n${drawing('fits', 'a')}\n\n${drawing('scrolls', 'a-'.repeat(300))}\n`);
+			cy.get('#scrolls').should('have.attr', 'tabindex', '0');
+			cy.get('#fits').should('not.have.attr', 'tabindex');
+			['#fits', '#scrolls'].forEach((id) => {
+				cy.get(id).should('have.attr', 'role', 'img').and('have.attr', 'aria-label', 'Client and server');
+			});
 		});
 
 		it('announces the page shown and names the document after it', () => {

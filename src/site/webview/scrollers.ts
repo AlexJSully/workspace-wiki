@@ -6,20 +6,15 @@
  * @returns Stops watching; the caller calls it when the page is replaced
  */
 export function watchScrollers(body: HTMLElement): () => void {
-	const observer = new ResizeObserver((entries) => {
+	const updates = new Map<Element, () => void>();
+	const observer = new ResizeObserver((entries) => entries.forEach(({ target }) => updates.get(target)?.()));
+
+	for (const scroller of body.querySelectorAll<HTMLElement>('.table-scroll, pre:not(.mermaid)')) {
+		const update = scrollerUpdate(scroller);
 		// A table's own width changes without its wrapper's, as when an image in it loads.
-		for (const { target } of entries) {
-			const scroller = target.closest<HTMLElement>('.table-scroll, pre');
-			if (scroller) {
-				update(scroller);
-			}
-		}
-	});
-	for (const scroller of body.querySelectorAll('.table-scroll, pre:not(.mermaid)')) {
-		observer.observe(scroller);
-		const table = scroller.querySelector('table');
-		if (table) {
-			observer.observe(table);
+		for (const watched of [scroller, ...scroller.querySelectorAll('table')]) {
+			updates.set(watched, update);
+			observer.observe(watched);
 		}
 	}
 
@@ -27,16 +22,27 @@ export function watchScrollers(body: HTMLElement): () => void {
 }
 
 /**
- * Adds or removes what makes an element a named Tab stop, by whether it scrolls.
+ * Builds what adds or removes the attributes of a named Tab stop, by whether an element scrolls. The
+ * ones the document wrote itself, such as the role and name of a text drawing, stay as they are.
  *
  * @param scroller The code block, or the wrapper of a table
+ * @returns Brings the attributes up to date with the element's width
  */
-function update(scroller: HTMLElement): void {
-	if (scroller.scrollWidth > scroller.clientWidth) {
-		scroller.tabIndex = 0;
-		scroller.setAttribute('role', 'group');
-		scroller.setAttribute('aria-label', scroller.tagName === 'PRE' ? 'Scrollable code' : 'Scrollable table');
-		return;
-	}
-	['tabindex', 'role', 'aria-label'].forEach((name) => scroller.removeAttribute(name));
+function scrollerUpdate(scroller: HTMLElement): () => void {
+	const missing = Object.entries({
+		tabindex: '0',
+		role: 'group',
+		'aria-label': scroller.tagName === 'PRE' ? 'Scrollable code' : 'Scrollable table',
+	}).filter(([name]) => !scroller.hasAttribute(name));
+
+	return () => {
+		const scrolls = scroller.scrollWidth > scroller.clientWidth;
+		for (const [name, value] of missing) {
+			if (scrolls) {
+				scroller.setAttribute(name, value);
+			} else {
+				scroller.removeAttribute(name);
+			}
+		}
+	};
 }
