@@ -1,5 +1,4 @@
 import type { WorkspaceLike } from '@types';
-import { expandBraces } from '@utils';
 import type * as vscode from 'vscode';
 import { URI } from 'vscode-uri';
 
@@ -57,8 +56,7 @@ export interface MockWorkspaceConfig {
 export interface MockWorkspaceFiles {
 	/**
 	 * URIs returned by `findFiles`, or a function for per-pattern control. The function receives the
-	 * pattern already flattened to a string, so a `RelativePattern` cannot break a `String` predicate,
-	 * and is called once per `{a,b}` alternative, whose results are joined the way one search joins them.
+	 * pattern already flattened to a string, so a `RelativePattern` cannot break a `String` predicate.
 	 */
 	files?: vscode.Uri[] | ((pattern: string, exclude?: vscode.GlobPattern | null) => vscode.Uri[]);
 	/** File contents keyed by `uri.toString()`, which `readDirectory` also lists; anything absent reads as missing. */
@@ -91,11 +89,8 @@ export function createMockWorkspace(config: MockWorkspaceConfig = {}, files: Moc
 
 	const resolveFiles = (pattern: vscode.GlobPattern, exclude?: vscode.GlobPattern | null): vscode.Uri[] => {
 		if (typeof files.files === 'function') {
-			const { files: search } = files;
-			const found = expandBraces(typeof pattern === 'string' ? pattern : pattern.pattern).flatMap((alternative) =>
-				search(alternative, exclude),
-			);
-			return [...new Map(found.map((uri) => [uri.toString(), uri])).values()];
+			const asString = typeof pattern === 'string' ? pattern : pattern.pattern;
+			return files.files(asString, exclude);
 		}
 		return files.files ?? DEFAULT_FILES.map(createMockUri);
 	};

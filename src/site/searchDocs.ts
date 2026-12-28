@@ -19,7 +19,7 @@ export interface SearchDoc {
 }
 
 /**
- * Lowercases a text without changing its length, so a position in the result is the same one in the text.
+ * Lowercases a text without changing its length.
  * `İ` is the only character whose lower case is longer, and becomes a plain `i`.
  *
  * @param text The text
@@ -80,20 +80,33 @@ export function toPlainText(text: string): string {
 }
 
 /**
- * Counts the occurrences of a term in a text.
+ * Creates the pattern that finds a term in any case, so a text is searched as written rather than copied.
  *
- * @param haystack Lowercased text to search
- * @param term Lowercased term
- * @param cap Count at which to stop, since past it the score no longer changes
- * @returns The number of occurrences, at most `cap`
+ * @param term Term from {@link toLowerCase}
+ * @returns A global pattern, in which `i` also matches the `İ` that `toLowerCase` makes an `i`
  */
-function countOccurrences(haystack: string, term: string, cap: number): number {
+function termPattern(term: string): RegExp {
+	// `RegExp.escape` is missing from the Node 22 that remote VS Code servers run.
+	const escaped = term.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
+
+	return new RegExp(escaped.replaceAll('i', '[iİ]'), 'giu');
+}
+
+/**
+ * Counts the matches of a pattern in a text.
+ *
+ * @param text The text to search
+ * @param pattern Pattern from {@link termPattern}
+ * @param cap Count at which to stop, since past it the score no longer changes
+ * @returns The number of matches, at most `cap`
+ */
+function countMatches(text: string, pattern: RegExp, cap: number): number {
 	let count = 0;
-	let index = haystack.indexOf(term);
-	while (index !== -1 && count < cap) {
+	pattern.lastIndex = 0;
+	while (count < cap && pattern.test(text)) {
 		count++;
-		index = haystack.indexOf(term, index + term.length);
 	}
+
 	return count;
 }
 
@@ -105,14 +118,11 @@ function countOccurrences(haystack: string, term: string, cap: number): number {
  * @returns Sorted, merged `[start, end)` ranges
  */
 export function findRanges(text: string, terms: string[]): [number, number][] {
-	const lower = toLowerCase(text);
 	const ranges: [number, number][] = [];
 
 	for (const term of terms) {
-		let index = lower.indexOf(term);
-		while (index !== -1) {
-			ranges.push([index, index + term.length]);
-			index = lower.indexOf(term, index + term.length);
+		for (const match of text.matchAll(termPattern(term))) {
+			ranges.push([match.index, match.index + match[0].length]);
 		}
 	}
 
@@ -138,8 +148,7 @@ export function findRanges(text: string, terms: string[]): [number, number][] {
  * @returns The snippet, opening at the start of the text when no term occurs in it
  */
 export function buildSnippet(text: string, terms: string[]): string {
-	const lower = toLowerCase(text);
-	const first = terms.map((term) => lower.indexOf(term)).filter((index) => index !== -1);
+	const first = terms.map((term) => text.search(termPattern(term))).filter((index) => index !== -1);
 	const anchor = first.length > 0 ? Math.min(...first) : 0;
 
 	let start = Math.max(0, anchor - SNIPPET_LEAD);
@@ -174,19 +183,18 @@ export function searchDocs(docs: SearchDoc[], query: string, limit: number = DEF
 		return [];
 	}
 
+	const searches = terms.map((term) => ({ term, pattern: termPattern(term) }));
 	const scored: { doc: SearchDoc; score: number }[] = [];
 	for (const doc of docs) {
 		const title = toLowerCase(doc.title);
 		const path = toLowerCase(doc.path);
-		// Kept only for this document's turn, since a lowercased copy of every text would double the index.
-		const text = toLowerCase(doc.text);
 
 		let score = 0;
 		let matchedAll = true;
-		for (const term of terms) {
+		for (const { term, pattern } of searches) {
 			const inTitle = title.includes(term);
 			const inPath = path.includes(term);
-			const inText = countOccurrences(text, term, 10);
+			const inText = countMatches(doc.text, pattern, 10);
 			if (!inTitle && !inPath && inText === 0) {
 				matchedAll = false;
 				break;

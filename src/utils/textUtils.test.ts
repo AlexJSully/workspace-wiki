@@ -193,8 +193,16 @@ import { Note } from './Note';
 		});
 
 		test.each([
-			{ description: 'the block', text: '---\ntitle: "Short"\n---\n', title: 'Short' },
-			{ description: 'nothing without a block', text: '', title: null },
+			{
+				description: 'the block',
+				text: '---\ntitle: "Short"\n---\n',
+				title: 'Short',
+			},
+			{
+				description: 'nothing without a block',
+				text: '',
+				title: null,
+			},
 		])(
 			'should decode only $description, so a title does not keep the document in memory',
 			async ({ text, title }) => {
@@ -205,6 +213,7 @@ import { Note } from './Note';
 
 				const decoded = decode.mock.results.map((call) => call.value).join('');
 				decode.mockRestore();
+
 				expect(result.title).toBe(title);
 				expect(decoded).toBe(text);
 			},

@@ -75,14 +75,31 @@ describe('SearchIndex', () => {
 	});
 
 	test.each([
-		{ field: 'text', query: 'İstanbul', title: 'A', text: 'To I\u0307stanbul' },
-		{ field: 'text', query: 'I\u0307stanbul', title: 'A', text: 'To İstanbul' },
-		{ field: 'title', query: 'café', title: 'Cafe\u0301', text: 'Menu' },
+		{
+			field: 'text',
+			query: 'İstanbul',
+			title: 'A',
+			text: 'To I\u0307stanbul',
+		},
+		{
+			field: 'text',
+			query: 'I\u0307stanbul',
+			title: 'A',
+			text: 'To İstanbul',
+		},
+		{
+			field: 'title',
+			query: 'café',
+			title: 'Cafe\u0301',
+			text: 'Menu',
+		},
 	])('finds $query in a $field that spells its accents the other way', async ({ query, title, text }) => {
 		const index = new SearchIndex(createReader({ '/workspace-root/a.md': text }));
 		index.setFiles([node('a.md', title)]);
 
-		expect(await index.search(query)).toHaveLength(1);
+		const results = await index.search(query);
+
+		expect(results).toHaveLength(1);
 	});
 
 	it('finds a term past the 1 MB render limit', async () => {

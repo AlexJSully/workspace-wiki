@@ -1,5 +1,6 @@
 import { flattenFiles } from '@site/webview/helpers';
 import type { TreeNode } from '@types';
+import { matchesGlobPattern } from '@utils';
 import * as vscode from 'vscode';
 import { createMockUri, createMockWorkspace, holdSearches } from '../test/mocks';
 import { buildTree } from './buildTree';
@@ -15,7 +16,10 @@ const PATHS = [
 
 /** Creates a workspace whose scan finds the paths in a list, which a test may change. */
 function createWorkspace(paths: string[]) {
-	return createMockWorkspace({}, { files: (pattern) => (pattern === '**/*.md' ? paths.map(createMockUri) : []) });
+	return createMockWorkspace(
+		{},
+		{ files: (pattern) => paths.filter((path) => matchesGlobPattern(path, [pattern])).map(createMockUri) },
+	);
 }
 
 /** Lists a tree's files as shown: where they are and what they are called, top to bottom. */

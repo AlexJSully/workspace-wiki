@@ -1,13 +1,23 @@
-import { createListedWorkspace } from '../sources/listedWorkspace';
+import { expandBraces, matchesGlobPattern } from '@utils';
+import { type ExternalSource, createListedWorkspace } from '../sources/listedWorkspace';
 import { createMockUri, createMockWorkspace } from '../test/mocks';
 import { scanWorkspaceDocs } from './workspaceScanner';
+
+/** A folder whose files each test lists in memory, for the real search of `createListedWorkspace`. */
+const SOURCE: ExternalSource = {
+	name: 'docs',
+	repository: false,
+	root: createMockUri('/workspace-root'),
+	list: async () => ({ files: new Map() }),
+	read: async () => new Uint8Array(),
+};
 
 /**
  * Collects the include patterns `scanWorkspaceDocs` searches with.
  *
  * @param supportedExtensions The extensions setting to apply, if any
  * @param includeGlobs The `includeGlobs` setting to apply, if any
- * @returns The patterns passed to `findFiles`, in order
+ * @returns The patterns passed to `findFiles`, in order, each alternative of a joined search on its own
  */
 async function capturePatterns(supportedExtensions?: string[], includeGlobs?: string[]): Promise<string[]> {
 	const patterns: string[] = [];
@@ -15,7 +25,7 @@ async function capturePatterns(supportedExtensions?: string[], includeGlobs?: st
 		{ supportedExtensions, includeGlobs },
 		{
 			files: (pattern) => {
-				patterns.push(pattern);
+				patterns.push(...expandBraces(pattern));
 				return [];
 			},
 		},
@@ -34,8 +44,8 @@ async function capturePatterns(supportedExtensions?: string[], includeGlobs?: st
  */
 async function scanPaths(paths: string[], config: Parameters<typeof createMockWorkspace>[0] = {}): Promise<string[]> {
 	const workspace = createMockWorkspace(config, {
-		// Only answer the first document pattern, so a file is not counted once per extension.
-		files: (pattern) => (pattern === '**/*.md' ? paths.map(createMockUri) : []),
+		// Every path is returned as given, matching or not, so the scanner's own filters are what is tested.
+		files: (pattern) => (pattern.includes('**/*.md') ? paths.map(createMockUri) : []),
 	});
 
 	const result = await scanWorkspaceDocs(workspace);
@@ -48,7 +58,10 @@ describe('workspaceScanner', () => {
 			it('should return an array of file URIs', async () => {
 				const workspace = createMockWorkspace(
 					{},
-					{ files: (pattern) => [createMockUri(`/test/doc.${pattern.split('.').pop()}`)] },
+					{
+						files: (pattern) =>
+							expandBraces(pattern).map((name) => createMockUri(`/test/doc.${name.split('.').pop()}`)),
+					},
 				);
 
 				const result = await scanWorkspaceDocs(workspace);
@@ -65,9 +78,7 @@ describe('workspaceScanner', () => {
 			});
 
 			it('should handle findFiles returning undefined', async () => {
-				const workspace = { ...createMockWorkspace(), findFiles: async () => undefined as any };
-
-				const result = await scanWorkspaceDocs(workspace);
+				const result = await scanWorkspaceDocs(createMockWorkspace({}, { files: () => undefined as any }));
 
 				expect(result).toEqual([]);
 			});
@@ -79,13 +90,9 @@ describe('workspaceScanner', () => {
 					{ supportedExtensions: ['md', 'markdown', 'txt'] },
 					{
 						files: (pattern) =>
-							pattern === '**/README' || pattern === '**/readme'
-								? [
-										createMockUri('/project-root/README'),
-										createMockUri('/project-root/docs/README'),
-										createMockUri('/project-root/docs/readme'),
-									]
-								: [],
+							['/project-root/README', '/project-root/docs/README', '/project-root/docs/readme']
+								.filter((path) => matchesGlobPattern(path, [pattern]))
+								.map(createMockUri),
 					},
 				);
 
@@ -129,23 +136,6 @@ describe('workspaceScanner', () => {
 		});
 
 		describe('Searches', () => {
-			/**
-			 * Collects the document searches a scan makes, as `findFiles` receives them.
-			 *
-			 * @param config Settings overrides
-			 * @returns The include patterns, without the search for `.gitignore` files
-			 */
-			async function captureSearches(config: Parameters<typeof createMockWorkspace>[0] = {}): Promise<unknown[]> {
-				const workspace = createMockWorkspace(config, { files: () => [] });
-				const findFiles = jest.spyOn(workspace, 'findFiles');
-
-				await scanWorkspaceDocs(workspace);
-
-				return findFiles.mock.calls
-					.map(([pattern]) => pattern)
-					.filter((pattern) => typeof pattern === 'string');
-			}
-
 			test.each([
 				{
 					description: 'every extension and README at once',
@@ -154,37 +144,51 @@ describe('workspaceScanner', () => {
 				},
 				{
 					description: 'a file name to include with them',
-					config: { supportedExtensions: ['txt'], includeGlobs: ['doc.go'] },
+					config: {
+						supportedExtensions: ['txt'],
+						includeGlobs: ['doc.go'],
+					},
 					expected: ['{**/*.txt,**/doc.go}'],
 				},
 				{
 					description: 'one extension by its own pattern',
-					config: { supportedExtensions: ['txt'] },
+					config: {
+						supportedExtensions: ['txt'],
+					},
 					expected: ['**/*.txt'],
 				},
 				{
 					description: 'patterns with a folder or glob characters on their own',
-					config: { supportedExtensions: ['txt', 'rst', '{a'], includeGlobs: ['docs/*.adoc', '*.{x,y}'] },
+					config: {
+						supportedExtensions: ['txt', 'rst', '{a'],
+						includeGlobs: ['docs/*.adoc', '*.{x,y}'],
+					},
 					expected: ['{**/*.txt,**/*.rst}', '**/*.{a', 'docs/*.adoc', '**/*.{x,y}'],
 				},
-			])('should search for $description', async ({ config, expected }) => {
-				expect(await captureSearches(config)).toEqual(expected);
+			])('searches for $description', async ({ config, expected }) => {
+				const workspace = createListedWorkspace(SOURCE, { files: new Map() });
+				workspace.getConfiguration = () => new Map(Object.entries(config));
+				const findFiles = jest.spyOn(workspace, 'findFiles');
+
+				await scanWorkspaceDocs(workspace);
+
+				// The search for `.gitignore` files is the only one with a `RelativePattern`.
+				const searches = findFiles.mock.calls
+					.map(([pattern]) => pattern)
+					.filter((pattern) => typeof pattern === 'string');
+				expect(searches).toEqual(expected);
 			});
 
-			it('should list files in pattern order, whatever order the search finds them in', async () => {
-				const workspace = createMockWorkspace({ includeGlobs: ['docs/*.adoc', 'doc.go'] });
-				const names = ['README', 'doc.go', 'guide.txt', 'b.md', 'guide.md', 'a.markdown'];
-				jest.spyOn(workspace, 'findFiles').mockImplementation(async (pattern) => {
-					if (typeof pattern !== 'string') {
-						return [];
-					}
-					const found = pattern.startsWith('docs/') ? ['docs/x.adoc'] : names;
-					return found.map((name) => createMockUri(`/workspace-root/${name}`));
+			it('lists files in pattern order, whatever order the search finds them in', async () => {
+				const names = ['README', 'doc.go', 'docs/x.adoc', 'guide.txt', 'b.md', 'guide.md', 'a.markdown'];
+				const workspace = createListedWorkspace(SOURCE, {
+					files: new Map(names.map((name) => [name, undefined])),
 				});
+				workspace.getConfiguration = () => new Map([['includeGlobs', ['docs/*.adoc', 'doc.go']]]);
 
 				const result = await scanWorkspaceDocs(workspace);
 
-				expect(result.map((uri) => uri.path.replace('/workspace-root/', ''))).toEqual([
+				expect(result.map((uri) => workspace.asRelativePath(uri))).toEqual([
 					'b.md',
 					'guide.md',
 					'a.markdown',
@@ -195,27 +199,27 @@ describe('workspaceScanner', () => {
 				]);
 			});
 
-			it('should find the files of another source when there are more patterns than one glob may expand to', async () => {
-				const root = createMockUri('/elsewhere/docs-folder');
-				const listing = { files: new Map([['guide.md', undefined]]) };
-				const read = async () => new Uint8Array();
-				const { findFiles } = createListedWorkspace(
-					{ name: 'docs-folder', repository: false, root, list: async () => listing, read },
-					listing,
-				);
+			it('finds files when there are more patterns than one glob may expand to', async () => {
 				const includeGlobs = Array.from({ length: 1001 }, (_, index) => `file-${index}.go`);
-				const workspace = { ...createMockWorkspace({ includeGlobs }), findFiles };
+				const workspace = createListedWorkspace(SOURCE, { files: new Map([['guide.md', undefined]]) });
+				workspace.getConfiguration = () => new Map([['includeGlobs', includeGlobs]]);
 
 				const result = await scanWorkspaceDocs(workspace);
 
-				expect(result.map((uri) => uri.path)).toEqual(['/elsewhere/docs-folder/guide.md']);
+				expect(result.map((uri) => workspace.asRelativePath(uri))).toEqual(['guide.md']);
 			});
 
-			it('should keep an included file whose name holds a backslash before README', async () => {
-				const uri = createMockUri('vscode-vfs://host/workspace-root/notes%5CREADME');
-				const workspace = createMockWorkspace({ includeGlobs: ['*README'] }, { files: [uri] });
+			it('does not take a file whose name holds a backslash before README for a README', async () => {
+				const names = ['notes\\README', 'doc.go'];
+				const workspace = createListedWorkspace(SOURCE, {
+					files: new Map(names.map((name) => [name, undefined])),
+				});
+				workspace.getConfiguration = () => new Map([['includeGlobs', ['doc.go', '*README']]]);
 
-				expect(await scanWorkspaceDocs(workspace)).toEqual([uri]);
+				const result = await scanWorkspaceDocs(workspace);
+
+				// A README would come first; this file is found by `*README`, the last pattern.
+				expect(result.map((uri) => workspace.asRelativePath(uri))).toEqual(['doc.go', 'notes\\README']);
 			});
 		});
 
@@ -280,7 +284,9 @@ describe('workspaceScanner', () => {
 					{ supportedExtensions: ['md'], includeGlobs: ['doc.go'], excludeGlobs: [] },
 					{
 						files: (pattern) =>
-							pattern === '**/doc.go' ? [createMockUri('/workspace-root/pkg/doc.go')] : [],
+							['/workspace-root/pkg/doc.go']
+								.filter((path) => matchesGlobPattern(path, [pattern]))
+								.map(createMockUri),
 					},
 				);
 
@@ -294,12 +300,9 @@ describe('workspaceScanner', () => {
 					{ supportedExtensions: ['md'], includeGlobs: ['doc.go'], excludeGlobs: ['**/vendor/**'] },
 					{
 						files: (pattern) =>
-							pattern === '**/doc.go'
-								? [
-										createMockUri('/workspace-root/pkg/doc.go'),
-										createMockUri('/workspace-root/vendor/pkg/doc.go'),
-									]
-								: [],
+							['/workspace-root/pkg/doc.go', '/workspace-root/vendor/pkg/doc.go']
+								.filter((path) => matchesGlobPattern(path, [pattern]))
+								.map(createMockUri),
 					},
 				);
 
@@ -313,12 +316,9 @@ describe('workspaceScanner', () => {
 					{ supportedExtensions: ['md'], includeGlobs: ['doc.go'], excludeGlobs: [] },
 					{
 						files: (pattern) =>
-							pattern === '**/doc.go'
-								? [
-										createMockUri('/workspace-root/pkg/doc.go'),
-										createMockUri('/workspace-root/.hidden/doc.go'),
-									]
-								: [],
+							['/workspace-root/pkg/doc.go', '/workspace-root/.hidden/doc.go']
+								.filter((path) => matchesGlobPattern(path, [pattern]))
+								.map(createMockUri),
 					},
 				);
 
@@ -332,12 +332,9 @@ describe('workspaceScanner', () => {
 					{ supportedExtensions: ['md'], includeGlobs: ['doc.go'], excludeGlobs: [], maxSearchDepth: 2 },
 					{
 						files: (pattern) =>
-							pattern === '**/doc.go'
-								? [
-										createMockUri('/workspace-root/pkg/doc.go'),
-										createMockUri('/workspace-root/pkg/nested/doc.go'),
-									]
-								: [],
+							['/workspace-root/pkg/doc.go', '/workspace-root/pkg/nested/doc.go']
+								.filter((path) => matchesGlobPattern(path, [pattern]))
+								.map(createMockUri),
 					},
 				);
 
@@ -347,16 +344,13 @@ describe('workspaceScanner', () => {
 			});
 
 			it('should return a file matched by two patterns only once', async () => {
-				const guide = createMockUri('/workspace-root/docs/guide.md');
-				const workspace = createMockWorkspace(
-					{ supportedExtensions: ['md'], includeGlobs: ['docs/*.md'], excludeGlobs: [] },
-					// A pattern with a folder is searched on its own, so two searches return the file.
-					{ files: (pattern) => (['**/*.md', 'docs/*.md'].includes(pattern) ? [guide] : []) },
-				);
+				const workspace = createListedWorkspace(SOURCE, { files: new Map([['docs/guide.md', undefined]]) });
+				// A pattern with a folder is searched on its own, so two searches return the file.
+				workspace.getConfiguration = () => new Map([['includeGlobs', ['docs/*.md']]]);
 
 				const result = await scanWorkspaceDocs(workspace);
 
-				expect(result.map((uri) => uri.path)).toEqual(['/workspace-root/docs/guide.md']);
+				expect(result.map((uri) => workspace.asRelativePath(uri))).toEqual(['docs/guide.md']);
 			});
 		});
 
@@ -370,13 +364,9 @@ describe('workspaceScanner', () => {
 							if (typeof exclude === 'string') {
 								excludes.push(exclude);
 							}
-							return pattern === '**/*.md'
-								? [
-										createMockUri('/test/valid.md'),
-										createMockUri('/test/node_modules/invalid.md'),
-										createMockUri('/test/.git/invalid.md'),
-									]
-								: [];
+							return ['/test/valid.md', '/test/node_modules/invalid.md', '/test/.git/invalid.md']
+								.filter((path) => matchesGlobPattern(path, [pattern]))
+								.map(createMockUri);
 						},
 					},
 				);
@@ -425,12 +415,10 @@ describe('workspaceScanner', () => {
 				const gitignoreUri = createMockUri('/workspace-root/.gitignore');
 				const workspace = createMockWorkspace(config, {
 					contents: { [gitignoreUri.toString()]: gitignore },
-					files: (pattern) => {
-						if (pattern === '**/.gitignore') {
-							return [gitignoreUri];
-						}
-						return pattern === '**/*.md' ? paths.map(createMockUri) : [];
-					},
+					files: (pattern) =>
+						[gitignoreUri, ...paths.map(createMockUri)].filter((uri) =>
+							matchesGlobPattern(uri.path, [pattern]),
+						),
 				});
 
 				const result = await scanWorkspaceDocs(workspace);
@@ -476,11 +464,9 @@ describe('workspaceScanner', () => {
 						{
 							contents: { [gitignoreUri.toString()]: 'secret.md' },
 							files: (pattern) =>
-								pattern === '**/.gitignore'
-									? [gitignoreUri]
-									: pattern === '**/*.md'
-										? [createMockUri('/workspace-root/secret.md')]
-										: [],
+								[gitignoreUri, createMockUri('/workspace-root/secret.md')].filter((uri) =>
+									matchesGlobPattern(uri.path, [pattern]),
+								),
 						},
 					);
 
@@ -524,11 +510,9 @@ describe('workspaceScanner', () => {
 					{
 						folders: [createMockUri(root)],
 						files: (pattern) =>
-							pattern === '**/*.md'
-								? ['guide.md', '.hidden/a.md', 'build/b.md'].map((path) =>
-										createMockUri(`${root}/${path}`),
-									)
-								: [],
+							['guide.md', '.hidden/a.md', 'build/b.md']
+								.map((path) => createMockUri(`${root}/${path}`))
+								.filter((uri) => matchesGlobPattern(uri.path, [pattern])),
 					},
 				);
 
@@ -586,12 +570,9 @@ describe('workspaceScanner', () => {
 					{
 						folders: [createMockUri('/folder-a'), createMockUri('/deeply/nested/folder-b')],
 						files: (pattern) =>
-							pattern === '**/*.md'
-								? [
-										createMockUri('/folder-a/notes.md'),
-										createMockUri('/deeply/nested/folder-b/notes.md'),
-									]
-								: [],
+							['/folder-a/notes.md', '/deeply/nested/folder-b/notes.md']
+								.filter((path) => matchesGlobPattern(path, [pattern]))
+								.map(createMockUri),
 					},
 				);
 
@@ -683,7 +664,7 @@ describe('workspaceScanner', () => {
 					{},
 					{
 						files: (pattern) => {
-							patterns.push(pattern);
+							patterns.push(...expandBraces(pattern));
 							return [];
 						},
 					},
@@ -702,13 +683,13 @@ describe('workspaceScanner', () => {
 					{},
 					{
 						files: (pattern, exclude) => {
-							patterns.push(pattern);
+							patterns.push(...expandBraces(pattern));
 							if (typeof exclude === 'string') {
 								excludes.push(exclude);
 							}
-							return pattern === '**/*.md'
-								? [createMockUri('/workspace-root/.hidden.md'), createMockUri('/workspace-root/ok.md')]
-								: [];
+							return ['/workspace-root/.hidden.md', '/workspace-root/ok.md']
+								.filter((path) => matchesGlobPattern(path, [pattern]))
+								.map(createMockUri);
 						},
 					},
 				);

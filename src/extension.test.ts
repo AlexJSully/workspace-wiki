@@ -190,21 +190,28 @@ describe('extension', () => {
 					description: 'another file, not in the wiki, becomes active',
 					end: (handler: () => void) => {
 						const vscode = require('vscode');
-						vscode.window.activeTextEditor = { document: { uri: createMockUri('/workspace-root/a.png') } };
+						vscode.window.activeTextEditor = {
+							document: { uri: createMockUri('/workspace-root/a.png') },
+						};
+
 						handler();
 					},
 				},
 				{
 					description: 'the extension is disposed',
-					end: () => mockContext.subscriptions.forEach((disposable) => disposable?.dispose?.()),
+					end: () => {
+						mockContext.subscriptions.forEach((disposable) => disposable?.dispose?.());
+					},
 				},
 			])('drops a reveal still waiting for its delay when $description', ({ end }) => {
 				jest.useFakeTimers();
+
 				try {
 					const vscode = require('vscode');
 					vscode.window.activeTextEditor = {
 						document: { uri: createMockUri('/workspace-root/docs/guide.md') },
 					};
+
 					const { handler, provider, treeView } = activateAndCaptureRevealHandler({ autoRevealDelay: 500 });
 					provider.findNodeByUri.mockReturnValue({ label: 'Guide' });
 
@@ -220,11 +227,13 @@ describe('extension', () => {
 
 			it('still reveals the last file when no editor is active by the end of the delay', () => {
 				jest.useFakeTimers();
+
 				try {
 					const vscode = require('vscode');
 					vscode.window.activeTextEditor = {
 						document: { uri: createMockUri('/workspace-root/docs/guide.md') },
 					};
+
 					const { handler, provider, treeView } = activateAndCaptureRevealHandler({ autoRevealDelay: 500 });
 					provider.findNodeByUri.mockReturnValue({ label: 'Guide' });
 

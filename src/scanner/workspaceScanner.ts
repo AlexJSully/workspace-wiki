@@ -134,6 +134,7 @@ function patternOf(uri: vscode.Uri, patterns: string[]): string {
 		const name = pattern.replace(NAME_PATTERN, '$1').toLowerCase();
 		return name.startsWith('*') ? fileName.endsWith(name.slice(1)) : fileName === name;
 	};
+
 	return patterns.find(matches) ?? patterns[0];
 }
 
@@ -156,6 +157,7 @@ export async function scanWorkspaceDocs(workspace: WorkspaceLike): Promise<vscod
 	const patterns = buildPatterns(supportedExtensions, includeGlobs);
 	const exclude = !showIgnoredFiles && excludeGlobs.length > 0 ? `{${excludeGlobs.join(',')}}` : undefined;
 	const searches = joinPatterns(patterns);
+
 	const [ignoreIndex, ...results] = await Promise.all([
 		// findFiles takes a single glob with no way to spell negation, so .gitignore is resolved
 		// separately and applied as a filter below. A repository lists only what was committed, which
@@ -181,6 +183,7 @@ export async function scanWorkspaceDocs(workspace: WorkspaceLike): Promise<vscod
 			// Measured from the file's own workspace folder, so the folders above it hide nothing.
 			const path = normalizePath(workspace.asRelativePath(uri, false));
 			const segments = path.split('/');
+
 			return (
 				// The leading slash lets `**/name/**` match a folder at the top of the workspace.
 				(showIgnoredFiles || !matchesGlobPattern(`/${path}`, excludeGlobs)) &&

@@ -118,20 +118,23 @@ describe('buildIgnoreIndex', () => {
 
 		it('tests the folders above a file once, however many files they hold', async () => {
 			const index = await indexFor({ '.gitignore': '*.log\n', 'a/.gitignore': '*.tmp\n' });
+			// Counts the paths the real `ignore` package tests, since the result is the same without the cache.
 			const test = jest.spyOn(Object.getPrototypeOf(ignore()), 'test');
-
 			index.isIgnored(createMockUri('/workspace-root/a/b/c/one.md'));
 			test.mockClear();
+
 			index.isIgnored(createMockUri('/workspace-root/a/b/c/two.md'));
 
 			// The file itself, against each of the two `.gitignore` files.
 			expect(test.mock.calls).toEqual([['b/c/two.md'], ['a/b/c/two.md']]);
-			test.mockRestore();
 		});
 
 		it('keeps apart the same folder of two workspace folders', async () => {
 			const index = await indexFor(
-				{ '/one/.gitignore': 'build/\n', '/two/.gitignore': '*.log\n' },
+				{
+					'/one/.gitignore': 'build/\n',
+					'/two/.gitignore': '*.log\n',
+				},
 				{ roots: ['/one', '/two'] },
 			);
 

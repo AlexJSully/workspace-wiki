@@ -95,6 +95,7 @@ export class SearchIndex {
 
 	private async readDoc(node: TreeNode): Promise<SearchDoc> {
 		const doc = blankDoc(node);
+
 		try {
 			// The whole file, not the first megabyte a page renders: a term near the end must still match.
 			const page = await loadPageContent(node.uri, this.readFile, { maxBytes: Infinity });
@@ -105,6 +106,7 @@ export class SearchIndex {
 			// An unreadable file stays findable by title and path, and the results say so.
 			doc.unread = true;
 		}
+
 		return doc;
 	}
 }

@@ -38,13 +38,76 @@ describe('searchDocs', () => {
 	});
 
 	test.each([
-		{ query: 'gateway', marked: 'gateway' },
-		{ query: 'istanbul', marked: 'İstanbul' },
-		{ query: 'İSTANBUL', marked: 'İstanbul' },
+		{
+			query: 'gateway',
+			marked: 'gateway',
+		},
+		{
+			query: 'istanbul',
+			marked: 'İstanbul',
+		},
+		{
+			query: 'İSTANBUL',
+			marked: 'İstanbul',
+		},
 	])('marks "$marked" for "$query" in a text whose lower case is longer', ({ query, marked }) => {
 		const [result] = searchDocs([doc('Page', 'İİİ İstanbul, the gateway')], query);
 
 		expect(result.ranges.map(([start, end]) => result.snippet.slice(start, end))).toEqual([marked]);
+	});
+
+	test.each([
+		{
+			query: 'c++',
+			text: 'Not c, cc or ccc, but C++ itself',
+			marked: 'C++',
+		},
+		{
+			query: 'a.b',
+			text: 'Not axb, but a.b itself',
+			marked: 'a.b',
+		},
+		{
+			query: '(x',
+			text: 'Not x, but f(x) itself',
+			marked: '(x',
+		},
+		{
+			query: '[i]\\d',
+			text: 'Not i1, but [i]\\d itself',
+			marked: '[i]\\d',
+		},
+	])('takes the characters of "$query" as written', ({ query, text, marked }) => {
+		const [result] = searchDocs([doc('Page', text)], query);
+
+		expect(result.ranges.map(([start, end]) => result.snippet.slice(start, end))).toEqual([marked]);
+	});
+
+	test.each([
+		{
+			query: 'οδοσ',
+			text: 'Η οδος',
+			marked: 'οδος',
+		},
+		{
+			query: 'οδος',
+			text: 'Η ΟΔΟΣΑ',
+			marked: 'ΟΔΟΣ',
+		},
+	])('finds and marks "$marked" for "$query", whichever form of sigma each has', ({ query, text, marked }) => {
+		const [result] = searchDocs([doc('Page', text)], query);
+
+		expect(result.ranges.map(([start, end]) => result.snippet.slice(start, end))).toEqual([marked]);
+	});
+
+	it('counts at most ten matches in each text, from its start', () => {
+		const many = doc('Many', 'scan '.repeat(30));
+		const ten = doc('A Ten', 'scan '.repeat(10));
+
+		const results = searchDocs([many, ten], 'scan');
+
+		// Equal scores sort by title.
+		expect(results.map((result) => result.title)).toEqual(['A Ten', 'Many']);
 	});
 
 	it('returns at most the limit', () => {
@@ -61,12 +124,23 @@ describe('searchDocs', () => {
 
 describe('toLowerCase', () => {
 	test.each([
-		{ input: 'Use NPM.', expected: 'use npm.' },
-		{ input: 'İZMİR', expected: 'izmir' },
-		{ input: 'ÉCOLE', expected: 'école' },
+		{
+			input: 'Use NPM.',
+			expected: 'use npm.',
+		},
+		{
+			input: 'İZMİR',
+			expected: 'izmir',
+		},
+		{
+			input: 'ÉCOLE',
+			expected: 'école',
+		},
 	])('lowercases $input without changing its length', ({ input, expected }) => {
-		expect(toLowerCase(input)).toBe(expected);
-		expect(toLowerCase(input)).toHaveLength(input.length);
+		const lower = toLowerCase(input);
+
+		expect(lower).toBe(expected);
+		expect(lower).toHaveLength(input.length);
 	});
 });
 
