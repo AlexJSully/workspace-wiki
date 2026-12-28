@@ -84,7 +84,8 @@ async function openWorkshop(src: string, nonce: string | undefined): Promise<Wor
  */
 async function draw({ frame, body, mermaid }: Workshop, block: HTMLElement): Promise<SVGSVGElement> {
 	const node = body.ownerDocument.createElement('div');
-	node.innerHTML = block.innerHTML;
+	// Copied as nodes: sanitized HTML that is written out and parsed again can come back as something else.
+	node.append(...body.ownerDocument.importNode(block, true).childNodes);
 	body.append(node);
 	try {
 		// Some diagrams, such as Gantt charts, are laid out to the width they are given.
@@ -96,10 +97,30 @@ async function draw({ frame, body, mermaid }: Workshop, block: HTMLElement): Pro
 		if (!svg) {
 			throw new Error('Mermaid drew nothing');
 		}
+		if (svg.getAttribute('overflow') === 'visible') {
+			fitToContent(svg);
+		}
 		return svg;
 	} finally {
 		node.remove();
 	}
+}
+
+/**
+ * Widens a drawing to hold what it draws past its own edges, such as a radar chart's legend, which a
+ * frame would cut off.
+ *
+ * @param svg The drawing, still in the workshop, where it can be measured
+ */
+function fitToContent(svg: SVGSVGElement): void {
+	const view = svg.viewBox.baseVal;
+	const content = svg.getBBox();
+	const left = Math.min(view.x, content.x);
+	const top = Math.min(view.y, content.y);
+	const width = Math.max(view.x + view.width, content.x + content.width) - left;
+	const height = Math.max(view.y + view.height, content.y + content.height) - top;
+	svg.setAttribute('viewBox', `${left} ${top} ${width} ${height}`);
+	svg.style.maxWidth = `${width}px`;
 }
 
 /**
@@ -121,13 +142,19 @@ async function show(block: HTMLElement, svg: SVGSVGElement, name: string): Promi
 	block.replaceChildren();
 	const doc = await openFrame(frame, block);
 	doc.body.append(svg);
+	// Mermaid shows a node's tooltip in the document it draws in, which is hidden.
+	for (const node of svg.querySelectorAll('g[title]')) {
+		const tooltip = doc.createElementNS('http://www.w3.org/2000/svg', 'title');
+		tooltip.textContent = node.getAttribute('title');
+		node.prepend(tooltip);
+	}
 	passOnEvents(frame, doc);
 	return doc.body;
 }
 
 /**
- * Repeats on a frame the key presses and right-clicks made inside it, which would otherwise reach
- * neither the site's shortcuts nor VS Code's.
+ * Repeats on a frame the key presses and right-clicks made inside it, which would otherwise not reach
+ * the site's shortcuts or VS Code's menu. VS Code's own shortcuts ignore a repeated key press.
  *
  * @param frame The frame
  * @param doc The document in it
@@ -138,7 +165,13 @@ function passOnEvents(frame: HTMLIFrameElement, doc: Document): void {
 			event.preventDefault();
 		}
 	};
-	doc.addEventListener('keydown', (event) => repeat(event, new KeyboardEvent('keydown', event)));
+	doc.addEventListener('keydown', (event) => {
+		// VS Code would cancel the browser's copy to make its own, then ignore the repeated key press.
+		const copies = event.key.toLowerCase() === 'c' && (event.metaKey || event.ctrlKey);
+		if (!copies) {
+			repeat(event, new KeyboardEvent('keydown', event));
+		}
+	});
 	doc.addEventListener('contextmenu', (event) => {
 		const { left, top } = frame.getBoundingClientRect();
 		const position = { clientX: left + event.clientX, clientY: top + event.clientY };

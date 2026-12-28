@@ -101,7 +101,7 @@ Their content is not the user's own, so it is held to stricter rules than the wo
 
 - **Load media** covers one page, for as long as the tab is open. The webview asks for at most 100 images, and the host reads each one, checks that it is inside the source and has an image's file extension, and sends its bytes, which the webview shows as a `blob:` image.
 - `img-src` in the page's Content Security Policy is `blob:` alone, so an image, embedded `data:` image, or stylesheet background a document writes cannot load. `localResourceRoots` holds only `dist/webview`, not the folder shown.
-- On top of what is removed from every page, the sanitizer removes `source`, `track`, `map`, `area`, `dialog`, and SVG image elements, and the `style`, `srcset`, `poster`, `background`, `popover`, and `xlink:href` attributes. It keeps the text alignment of table cells.
+- On top of what is removed from every page, the sanitizer removes `source`, `track`, `dialog`, and SVG image elements, and the `style`, `srcset`, `poster`, `background`, `popover`, and `xlink:href` attributes. It keeps the text alignment of table cells.
 - A link's `href` is replaced with `#` and shown as its title. The host resolves it and asks in [`linkWarning.ts`](../../src/site/linkWarning.ts), for clicks and right-click commands alike. The dialog shows the parsed address, without a user name or password, so a look-alike domain appears in its encoded form. The address shown is the one opened: VS Code decodes a `Uri` as it opens it, so [`openExternal`](../../src/site/sitePanel.ts) passes a web address on as text.
 - A repository's files open on `github.com`, so its pages have **View on GitHub** in place of **Open preview** and **Edit source**.
 
@@ -216,13 +216,14 @@ Page content comes from the workspace and is not trusted, so the webview is trea
 - Stylesheets in `workspaceWiki.site.customCss` load only once the workspace is trusted; see [Untrusted Workspaces](./settings.md#untrusted-workspaces).
 - `localResourceRoots` is the extension's `dist/webview` and `media` folders plus the workspace folders.
 - [Pages from another source](#pages-from-another-source) have a narrower policy and further checks.
-- Markdown and HTML pass through DOMPurify, which removes scripts, event handlers, and `javascript:` URLs; `<style>`, `<form>`, `<iframe>`, `<object>`, `<embed>`, `<base>`, `<meta>`, and `<link>` are removed as well. Every `data-*` attribute a document writes is removed, so a page cannot set the `data-vscode-context` a right-click command acts on or the `data-uri` a click follows.
+- Markdown and HTML pass through DOMPurify, which removes scripts, event handlers, and `javascript:` URLs; `<style>`, `<form>`, `<iframe>`, `<object>`, `<embed>`, `<base>`, `<meta>`, `<link>`, `<map>`, and `<area>` are removed as well. Every `data-*` attribute a document writes is removed, so a page cannot set the `data-vscode-context` a right-click command acts on or the `data-uri` a click follows.
 - A diagram can write CSS, through its theme, its classes, or a label. [`mermaid.ts`](../../src/site/webview/mermaid.ts) runs Mermaid in a hidden frame and shows each drawing in a sandboxed frame that cannot run scripts, so that CSS cannot match the local paths in the page's links and send them to a website.
 - Mermaid runs with `securityLevel: 'strict'`, and a diagram cannot set `themeCSS`, `fontFamily`, `altFontFamily`, or `dompurifyConfig`.
 - The host type-checks every webview message with `parseViewMessage` and every right-click context with `parseSiteContext`, both in [`messages.ts`](../../src/site/messages.ts).
 - [`WikiSiteManager`](../../src/site/sitePanel.ts) serves two kinds of page: those in the wiki tree, and those inside a workspace folder that a command or the README lookup opened while the tree was loading, until a refresh has reloaded the tree. A URI the webview names is added to them only when it is already in the part of the tree loaded so far.
 - Links are followed only from a served page, and right-clicks on a page act only on a served page. A link to any other file opens only when the file is inside a workspace folder after `.` and `..` segments resolve.
 - External links open only for `http`, `https`, `mailto`, `tel`, and `ftp`.
+- **Copy Link Address** leaves out tabs and line breaks, since a terminal runs each line pasted into it.
 - The page stops a link's click from reaching the window, where VS Code's own handler would open the link again without these checks.
 
 ## Keeping current

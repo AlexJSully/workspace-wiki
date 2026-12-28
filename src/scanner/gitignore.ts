@@ -6,6 +6,12 @@ import * as vscode from 'vscode';
 /** File-system error codes meaning "the file simply is not there", which is expected and not worth logging. */
 const MISSING_FILE_CODES = new Set(['FileNotFound', 'ENOENT']);
 
+/** `**` one rule may hold. The matcher retries every way to share a path's folders between them. */
+const MAX_DOUBLE_ASTERISKS = 3;
+
+/** Folders of a path tested at most, from the top, since each one multiplies what a `**` can match. */
+const MAX_TESTED_DEPTH = 64;
+
 /** A single `.gitignore` file, with the directory its rules are relative to. */
 interface IgnoreSource {
 	/** Directory containing the `.gitignore`, relative to its workspace folder; `''` at the folder root. */
@@ -83,6 +89,26 @@ function relativeTo(scope: FolderScope, uri: vscode.Uri): string | null {
 }
 
 /**
+ * Leaves out the rules with more than {@link MAX_DOUBLE_ASTERISKS}, which could stall the extension.
+ *
+ * @param content The text of a `.gitignore`
+ * @param gitignoreUri Its URI, named in the warning about a rule left out
+ * @returns The other rules
+ */
+function boundedRules(content: string, gitignoreUri: vscode.Uri): string[] {
+	return content.split(/\r?\n/).filter((rule) => {
+		const bounded = (rule.match(/\*{2,}/g) ?? []).length <= MAX_DOUBLE_ASTERISKS;
+		if (!bounded && !rule.startsWith('#')) {
+			console.warn(
+				`[WorkspaceWiki] Skipped a .gitignore rule with more than ${MAX_DOUBLE_ASTERISKS} "**": ${rule.slice(0, 100)}`,
+				gitignoreUri.toString(),
+			);
+		}
+		return bounded;
+	});
+}
+
+/**
  * Reads and compiles a single `.gitignore`.
  *
  * @param workspace The workspace providing filesystem access
@@ -122,7 +148,7 @@ async function readSource(
 		// allowRelativePaths keeps an unexpected path (`.`, `..`, `../x`) from raising a RangeError.
 		// isIgnored runs inside an unguarded filter, so a throw would empty the tree rather than
 		// misjudge one file.
-		matcher: ignore({ allowRelativePaths: true }).add(content),
+		matcher: ignore({ allowRelativePaths: true }).add(boundedRules(content, gitignoreUri)),
 	};
 }
 
@@ -254,7 +280,7 @@ export async function buildIgnoreIndex(workspace: WorkspaceLike, excludeGlobs: s
 			// Walk ancestors top-down: git never descends into an ignored directory, so once a
 			// parent is ignored no deeper rule can bring the file back.
 			const segments = relative.split('/');
-			for (let i = 1; i <= segments.length; i++) {
+			for (let i = 1; i <= Math.min(segments.length, MAX_TESTED_DEPTH); i++) {
 				const isDirectory = i < segments.length;
 
 				// Directory-only rules ('build/') only match when the trailing slash is present.

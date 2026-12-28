@@ -194,6 +194,35 @@ describe('buildIgnoreIndex', () => {
 			}
 		});
 
+		it('skips a rule with too many double asterisks, with a warning, and applies the others', async () => {
+			const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+			const index = await indexFor({
+				'.gitignore': `${'**/a/'.repeat(4)}**/b.md\n**/docs/**/drafts/**\nout/\n`,
+			});
+			const started = performance.now();
+
+			expect(index.isIgnored(createMockUri(`/workspace-root/${'a/'.repeat(80)}c.md`))).toBe(false);
+			expect(performance.now() - started).toBeLessThan(1000);
+			expect(index.isIgnored(createMockUri('/workspace-root/x/docs/y/drafts/z.md'))).toBe(true);
+			expect(index.isIgnored(createMockUri('/workspace-root/out/a.md'))).toBe(true);
+			expect(warn).toHaveBeenCalledTimes(1);
+			expect(warn).toHaveBeenCalledWith(
+				expect.stringContaining('**/a/**/a/'),
+				'file:///workspace-root/.gitignore',
+			);
+			warn.mockRestore();
+		});
+
+		it('answers in under a second for a very deep file, by its upper folders only', async () => {
+			const index = await indexFor({ '.gitignore': '**/a/**/a/**/b\nbuild/\n' });
+			const deep = `${'a/'.repeat(1000)}c.md`;
+			const started = performance.now();
+
+			expect(index.isIgnored(createMockUri(`/workspace-root/${deep}`))).toBe(false);
+			expect(performance.now() - started).toBeLessThan(1000);
+			expect(index.isIgnored(createMockUri(`/workspace-root/build/${deep}`))).toBe(true);
+		});
+
 		it('ignores nothing when no .gitignore exists', async () => {
 			const index = await indexFor({});
 

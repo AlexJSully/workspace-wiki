@@ -304,7 +304,8 @@
 						"mdx": "workspace-wiki.openMarkdown",
 						"txt": "vscode.open"
 					},
-					"description": "Commands to use for opening different file types. Only your user settings count: a workspace's value is ignored, so a folder cannot choose the command a click runs. The default for Markdown, \"workspace-wiki.openMarkdown\", picks the best surface the running VS Code offers: the built-in Markdown Editor (VS Code 1.131+, .md only), otherwise Markdown Preview, otherwise a plain open. Set \"md\" to \"markdown.showPreview\" to always use the preview.",
+					"scope": "application",
+					"description": "Commands to use for opening different file types. Only your user settings count: a workspace's or dev container's value is ignored, so a folder cannot choose the command a click runs. The default for Markdown, \"workspace-wiki.openMarkdown\", picks the best surface the running VS Code offers: the built-in Markdown Editor (VS Code 1.131+, .md only), otherwise Markdown Preview, otherwise a plain open. Set \"md\" to \"markdown.showPreview\" to always use the preview.",
 					"patternProperties": {
 						".*": {
 							"type": "string",

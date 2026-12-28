@@ -42,6 +42,28 @@ describe('createListedWorkspace', () => {
 		expect(found.map(String)).not.toContain(at('docs/deep/b.md').toString());
 	});
 
+	it('does not split a glob whose text after its first group would be repeated for every part', async () => {
+		const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+		const { workspace } = createWorkspace();
+
+		const found = await workspace.findFiles('**/*.md', `{**/deep${','.repeat(2000)}}${'x'.repeat(2000)}}`);
+
+		expect(found).toHaveLength(4);
+		expect(warn).toHaveBeenCalledWith(expect.stringContaining('too many {a,b} alternatives'));
+		warn.mockRestore();
+	});
+
+	it('does not expand an include whose groups multiply past the limit', async () => {
+		const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+		const group = `{${Array.from({ length: 100 }, (_, i) => i).join(',')}}`;
+		const { workspace } = createWorkspace();
+
+		expect(await workspace.findFiles(`**/${group}${group}`)).toEqual([]);
+
+		expect(warn).toHaveBeenCalledWith(expect.stringContaining('too many {a,b} alternatives'));
+		warn.mockRestore();
+	});
+
 	it('reads a listed file', async () => {
 		const { workspace } = createWorkspace();
 

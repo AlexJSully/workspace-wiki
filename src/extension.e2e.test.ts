@@ -202,12 +202,12 @@ describe('Workspace openWith E2E', () => {
 	let originalSettings: Uint8Array;
 
 	/**
-	 * Reads the command the settings in effect name for Markdown files.
+	 * Reads a setting written beside `openWith`, which shows when VS Code has read the file.
 	 *
-	 * @returns The command
+	 * @returns The setting's value in effect
 	 */
-	function markdownCommand(): string | undefined {
-		return vscode.workspace.getConfiguration('workspaceWiki').get<Record<string, string>>('openWith')?.md;
+	function searchDepth(): number | undefined {
+		return vscode.workspace.getConfiguration('workspaceWiki').get<number>('maxSearchDepth');
 	}
 
 	beforeEach(async () => {
@@ -217,10 +217,9 @@ describe('Workspace openWith E2E', () => {
 		originalSettings = await vscode.workspace.fs.readFile(settingsUri);
 	});
 
-	// Written back as bytes, since removing the setting through the API can reformat the tracked file.
 	afterEach(async () => {
 		await vscode.workspace.fs.writeFile(settingsUri, originalSettings);
-		await waitFor(markdownCommand, (current) => current !== command);
+		await waitFor(searchDepth, (depth) => depth !== 7);
 	});
 
 	it('should not run the command a workspace names, even once trusted', async () => {
@@ -229,10 +228,15 @@ describe('Workspace openWith E2E', () => {
 
 		try {
 			assert.strictEqual(vscode.workspace.isTrusted, true, 'The desktop suite runs in a trusted window');
-			await vscode.workspace
-				.getConfiguration('workspaceWiki')
-				.update('openWith', { md: command }, vscode.ConfigurationTarget.Workspace);
-			await waitFor(markdownCommand, (current) => current === command);
+			// Written as a file, as a repository would hold it, since the API refuses to set this one in a workspace.
+			const settings = {
+				...JSON.parse(new TextDecoder().decode(originalSettings)),
+				'workspaceWiki.openWith': { md: command },
+				'workspaceWiki.openWith.md': command,
+				'workspaceWiki.maxSearchDepth': 7,
+			};
+			await vscode.workspace.fs.writeFile(settingsUri, new TextEncoder().encode(JSON.stringify(settings)));
+			await waitFor(searchDepth, (depth) => depth === 7);
 			await vscode.commands.executeCommand('workbench.action.closeAllEditors');
 
 			const [readme] = await vscode.workspace.findFiles('README.md', null, 1);

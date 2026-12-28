@@ -123,7 +123,7 @@ available via the root `tsconfig.json` `types` entry, so tests can use
 
 **Manifest Tests:**
 
-- [`src/test/manifest.test.ts`](../../src/test/manifest.test.ts): Tests that `package.json` withholds the settings an untrusted workspace could misuse. The desktop runner always starts VS Code with workspace trust turned off, so no E2E test opens a window in Restricted Mode
+- [`src/test/manifest.test.ts`](../../src/test/manifest.test.ts): Tests that `package.json` withholds the settings an untrusted workspace or a dev container could misuse. The desktop runner always starts VS Code with workspace trust turned off, so no E2E test opens a window in Restricted Mode
 
 **E2E Tests:**
 

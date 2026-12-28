@@ -548,7 +548,15 @@ export class WikiSiteApp {
 			src: this.options.mermaidSrc,
 			nonce: this.options.nonce,
 			dark: this.isDark(),
-			onDraw: (diagram) => this.listenForClicks(diagram),
+			onDraw: (diagram) => {
+				// VS Code ignores its shortcuts while a diagram's frame has the focus. Text selected in it stays selected.
+				diagram.addEventListener('click', () => {
+					if (diagram.ownerDocument.getSelection()?.isCollapsed !== false) {
+						this.main.focus({ preventScroll: true });
+					}
+				});
+				this.listenForClicks(diagram);
+			},
 		});
 	}
 

@@ -45,6 +45,8 @@ The index reproduces git's behaviour in four respects:
 
 Discovery searches each folder with a `RelativePattern` and additionally reads `<folder>/.gitignore` directly. The direct read means a host whose `findFiles` does not surface dotfiles degrades to root-level rules rather than silently applying none. A `.gitignore` inside a directory matched by `excludeGlobs` is not discovered, matching git, which would not descend there either.
 
+A `.gitignore` comes with the workspace, and a rule with many `**` takes long to match against a deep path, so two limits differ from git. A rule with more than three `**` is skipped, with a `[WorkspaceWiki]` warning in the console. Only the first 64 levels of a path are tested, so a deeper file is ignored only when one of those folders is.
+
 No index is built for a GitHub repository opened with [another source](./wiki-site.md#other-repositories-and-folders): its listing holds committed files, which `.gitignore` does not affect.
 
 ## Depth Calculation
@@ -67,7 +69,7 @@ await Promise.all(patterns.map((pattern) => workspace.findFiles(pattern, '{**/no
 
 ## Testing
 
-[`workspaceScanner.test.ts`](../../src/scanner/workspaceScanner.test.ts) covers filtering, settings fallbacks, depth limiting, include-glob normalization, and deduplication; [`gitignore.test.ts`](../../src/scanner/gitignore.test.ts) covers negation, parent exclusion, anchoring, nested overrides, multi-root isolation, and virtual file system schemes. Both build their workspace through `createMockWorkspace` in [`mocks.ts`](../../src/test/mocks.ts), which supplies the whole `WorkspaceLike` seam and returns undefined for unset settings so that production fallbacks are the ones under test.
+[`workspaceScanner.test.ts`](../../src/scanner/workspaceScanner.test.ts) covers filtering, settings fallbacks, depth limiting, include-glob normalization, and deduplication; [`gitignore.test.ts`](../../src/scanner/gitignore.test.ts) covers negation, parent exclusion, anchoring, nested overrides, multi-root isolation, the limits on a rule and a path, and virtual file system schemes. Both build their workspace through `createMockWorkspace` in [`mocks.ts`](../../src/test/mocks.ts), which supplies the whole `WorkspaceLike` seam and returns undefined for unset settings so that production fallbacks are the ones under test.
 
 ## Edge Cases
 

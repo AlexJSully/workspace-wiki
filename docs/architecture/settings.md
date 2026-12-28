@@ -17,7 +17,7 @@ The Settings Manager reads and applies user configuration for the Workspace Wiki
 ### File Opening & Display
 
 - `workspaceWiki.defaultOpenMode`: `preview` or `editor` (default: `preview`).
-- `workspaceWiki.openWith`: Commands to use for opening different file types (default: `workspace-wiki.openMarkdown` for `.md`/`.markdown`/`.mdx`, `vscode.open` for `.txt`). `workspace-wiki.openMarkdown` is a command this extension registers, not a VS Code one; it picks the best Markdown surface the running VS Code offers, described in [Preview/Open Controller](./preview-controller.md). An extension with no entry opens with `vscode.open`. Only the user's own settings count: [`readOpenWith`](../../src/controllers/previewController.ts) ignores a workspace's value, trusted or not, since it would choose the command a click runs.
+- `workspaceWiki.openWith`: Commands to use for opening different file types (default: `workspace-wiki.openMarkdown` for `.md`/`.markdown`/`.mdx`, `vscode.open` for `.txt`). `workspace-wiki.openMarkdown` is a command this extension registers, not a VS Code one; it picks the best Markdown surface the running VS Code offers, described in [Preview/Open Controller](./preview-controller.md). An extension with no entry opens with `vscode.open`. Only the user's own settings count: [`readOpenWith`](../../src/controllers/previewController.ts) ignores a workspace's value, trusted or not, since it would choose the command a click runs. The setting has `application` scope, so VS Code also ignores the value a dev container gives it, and applies the user's to every profile.
 - `workspaceWiki.directorySort`: How to sort files and folders: `files-first`, `folders-first`, or `alphabetical` (default: `files-first`).
 
 ### Title Formatting
@@ -44,7 +44,7 @@ That alone is not enough, since a path in the user's own settings still names a 
 
 When the user grants trust, the `onDidGrantWorkspaceTrust` listener in [`extension.ts`](../../src/extension.ts) refreshes the tree and the site.
 
-`workspaceWiki.openWith` in a workspace is ignored even with trust. The other settings apply without trust: they choose which files are listed, how they are ordered, titled, opened, and revealed, and which built-in theme and workspace image the site shows. A workspace cannot set `workspaceWiki.site.openOtherSources` at all.
+`workspaceWiki.openWith` in a workspace is ignored even with trust. VS Code before 1.146 checks a setting's scope only under its exact key, so there a dev container that writes `workspaceWiki.openWith.md` still sets a command. The other settings apply without trust: they choose which files are listed, how they are ordered, titled, opened, and revealed, and which built-in theme and workspace image the site shows. A workspace cannot set `workspaceWiki.site.openOtherSources` at all.
 
 ## Example
 

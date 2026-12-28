@@ -266,7 +266,22 @@ describe('fileUtils', () => {
 			expect(performance.now() - started).toBeLessThan(1000);
 		});
 
-		it('gives the same answers after more patterns than it caches', () => {
+		it('limits the alternatives of a whole list, and still applies the patterns that fit', () => {
+			const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+			const group = (name: string) => `**/{${Array.from({ length: 600 }, (_, i) => `${name}${i}`).join(',')}}`;
+			const patterns = [group('a'), group('b'), '**/{docs,guides}', '**/plain'];
+
+			expect(matchesGlobPattern('/x/a599', patterns)).toBe(true);
+			expect(matchesGlobPattern('/x/b0', patterns)).toBe(false);
+			expect(matchesGlobPattern('/x/guides', patterns)).toBe(true);
+			expect(matchesGlobPattern('/x/plain', patterns)).toBe(true);
+
+			expect(warn).toHaveBeenCalledTimes(1);
+			expect(warn).toHaveBeenCalledWith(expect.stringContaining('**/{b0,b1'));
+			warn.mockRestore();
+		});
+
+		it('gives the same answers after many other lists', () => {
 			const patterns = Array.from({ length: 600 }, (_, i) => `**/dir${i}/*.md`);
 
 			for (const pattern of patterns) {

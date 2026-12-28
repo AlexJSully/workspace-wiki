@@ -10,7 +10,7 @@ interface Manifest {
 			restrictedConfigurations?: string[];
 		};
 	};
-	contributes: { configuration: { properties: Record<string, unknown> } };
+	contributes: { configuration: { properties: Record<string, { scope?: string }> } };
 }
 
 describe('package.json', () => {
@@ -25,6 +25,11 @@ describe('package.json', () => {
 
 	it('withholds the stylesheets an untrusted workspace names', () => {
 		expect(restrictedConfigurations).toContain('workspaceWiki.site.customCss');
+	});
+
+	// VS Code reports a dev container's settings as the user's own, except for `application` settings.
+	it('lets no workspace or dev container set the commands a click runs', () => {
+		expect(manifest.contributes.configuration.properties['workspaceWiki.openWith'].scope).toBe('application');
 	});
 
 	// VS Code ignores an id that names no setting, so a misspelled or renamed one restricts nothing.

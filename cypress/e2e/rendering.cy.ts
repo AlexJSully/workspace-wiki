@@ -118,6 +118,54 @@ describe('Rendering', () => {
 		cy.get(byTestId('search-input')).should('have.focus');
 	});
 
+	it('returns the focus to the page after a click on a diagram, since VS Code ignores keys pressed in its frame', () => {
+		cy.openSite();
+		showDiagrams(['flowchart LR\n  A[Scanner] --> B']);
+
+		cy.diagram().find('.node').first().click();
+		cy.get(byTestId('main')).should('have.focus');
+	});
+
+	it('leaves copying text selected in a diagram to the browser', () => {
+		cy.openSite();
+		showDiagrams(['flowchart LR\n  A[Scanner] --> B']);
+		cy.document().then((doc) => doc.addEventListener('keydown', cy.stub().as('keydown')));
+
+		cy.diagram().find('svg').trigger('keydown', { key: 'c', metaKey: true });
+		cy.diagram().find('svg').trigger('keydown', { key: 'c', ctrlKey: true });
+		cy.get('@keydown').should('not.have.been.called');
+		cy.diagram().find('svg').trigger('keydown', { key: 'c' });
+		cy.get('@keydown').should('have.been.calledOnce');
+	});
+
+	it('gives a diagram the tooltips it names', () => {
+		cy.openSite();
+		showDiagrams(['flowchart LR\n  A[Scanner] --> B\n  click A href "https://example.com" "Finds the files"']);
+
+		cy.diagram().find('g[title] > title').should('have.text', 'Finds the files');
+	});
+
+	it('shows the whole legend of a radar chart', () => {
+		cy.openSite();
+		showDiagrams(['radar-beta\n  axis A, B, C\n  curve a["A curve with quite a long name in the legend"]{1,2,3}']);
+
+		cy.diagram()
+			.find('.radarLegendText')
+			.should(($text) => {
+				const { right } = $text[0].getBoundingClientRect();
+				expect(right).to.be.at.most($text[0].ownerDocument.documentElement.clientWidth);
+			});
+	});
+
+	it('removes image maps, whose links would skip the site’s own checks', () => {
+		cy.openSite();
+		const readme = pages('http://localhost:5179').get('file:///workspace-root/README.md')!;
+		const map = '<map name="m"><area shape="rect" coords="0,0,9,9" href="https://evil.example/"></map>';
+		cy.hostSends({ type: 'page', page: { ...readme, content: `# Atlas Docs\n\n<p id="map">Map ${map}</p>\n` } });
+
+		cy.get('#map').should('contain.text', 'Map').find('map, area').should('not.exist');
+	});
+
 	it('loads relative and root-relative images from the workspace', () => {
 		cy.openSite({ page: 'docs/architecture.md' });
 		cy.get('img[alt="Data flow"]')

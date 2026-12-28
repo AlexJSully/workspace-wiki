@@ -111,7 +111,7 @@ Default mode for opening files: "preview" or "editor" (default: "preview").
 
 Commands to use for opening different file types. This supports adding other extensions' commands for specialized previews.
 
-Set this in your user settings. A value in a workspace's settings is ignored, even once you trust the workspace, so a folder cannot choose the command a click runs.
+Set this in your user settings. A value in a workspace's or dev container's settings is ignored, even once you trust the workspace, so a folder cannot choose the command a click runs. The setting applies to all your VS Code profiles.
 
 Any extension you add here that is not already in `supportedExtensions` is added to it, and the updated list is written to your workspace settings.
 
