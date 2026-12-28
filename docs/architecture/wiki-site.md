@@ -25,13 +25,13 @@ The site has an extension-host half and a webview half, joined by the messages i
 | [`webview/views.ts`](../../src/site/webview/views.ts)         | Webview        | The page body, the open buttons, and the landing, results, message, and loading views                   |
 | [`webview/render.ts`](../../src/site/webview/render.ts)       | Webview        | Renders Markdown with markdown-it, sanitizes with DOMPurify, highlights with highlight.js               |
 | [`webview/pageMedia.ts`](../../src/site/webview/pageMedia.ts) | Webview        | Placeholders, the warning bar, and the loaded images of another source's pages                          |
-| [`webview/mermaid.ts`](../../src/site/webview/mermaid.ts)     | Webview        | Loads Mermaid on the first page that has a diagram, and stops drawing when the page is replaced         |
+| [`webview/mermaid.ts`](../../src/site/webview/mermaid.ts)     | Webview        | Draws diagrams in frames, from the first page that has one, and stops when the page is replaced         |
 | [`webview/helpers.ts`](../../src/site/webview/helpers.ts)     | Webview        | DOM-free logic: link classification, slugs, image paths, history, suggestions                           |
 | [`webview/site.css`](../../src/site/webview/site.css)         | Webview        | Layout and the four themes                                                                              |
 
 The tree comes from the [`WikiTreeSource`](../../src/tree/wikiTreeSource.ts) the sidebar's [`WorkspaceWikiTreeProvider`](../../src/tree/treeProvider.ts) also uses, so both list the same documents, in the same order, under the same titles.
 
-[`esbuild.js`](../../esbuild.js) builds the webview into `dist/webview/`: `site.js`, `site.css`, and a copy of Mermaid's browser bundle as `mermaid.js`, which loads only on pages with a diagram. A production build also writes `dist/THIRD_PARTY_NOTICES.txt`, the licence of every package bundled into the extension and webview, taken from the build's metafile.
+[`esbuild.js`](../../esbuild.js) builds the webview into `dist/webview/`: `site.js`, `site.css`, and `mermaid.js`, a script that holds Mermaid's browser bundle as text and loads only on pages with a diagram. A production build also writes `dist/THIRD_PARTY_NOTICES.txt`, the licence of every package bundled into the extension and webview, taken from the build's metafile.
 
 ## Opening the site
 
@@ -101,7 +101,7 @@ Their content is not the user's own, so it is held to stricter rules than the wo
 
 - **Load media** covers one page, for as long as the tab is open. The webview asks for at most 100 images, and the host reads each one, checks that it is inside the source and has an image's file extension, and sends its bytes, which the webview shows as a `blob:` image.
 - `img-src` in the page's Content Security Policy is `blob:` alone, so an image, embedded `data:` image, or stylesheet background a document writes cannot load. `localResourceRoots` holds only `dist/webview`, not the folder shown.
-- On top of what is removed from every page, the sanitizer removes `source`, `track`, `map`, `area`, `dialog`, and SVG image elements, and the `style`, `srcset`, `poster`, `background`, `popover`, and `xlink:href` attributes. It keeps the text alignment of table cells.
+- On top of what is removed from every page, the sanitizer removes `source`, `track`, `dialog`, and SVG image elements, and the `style`, `srcset`, `poster`, `background`, `popover`, and `xlink:href` attributes. It keeps the text alignment of table cells.
 - A link's `href` is replaced with `#` and shown as its title. The host resolves it and asks in [`linkWarning.ts`](../../src/site/linkWarning.ts), for clicks and right-click commands alike. The dialog shows the parsed address, without a user name or password, so a look-alike domain appears in its encoded form. The address shown is the one opened: VS Code decodes a `Uri` as it opens it, so [`openExternal`](../../src/site/sitePanel.ts) passes a web address on as text.
 - A repository's files open on `github.com`, so its pages have **View on GitHub** in place of **Open preview** and **Edit source**.
 
@@ -213,19 +213,22 @@ The variables are `--wiki-bg`, `--wiki-fg`, `--wiki-muted`, `--wiki-border`, `--
 Page content comes from the workspace and is not trusted, so the webview is treated as untrusted too: every URI it names is checked by the host before the host acts on it.
 
 - The webview's Content Security Policy allows scripts only with a per-load nonce; images from the extension, the workspace, `https:`, and `data:`; styles from the extension and inline (Mermaid writes inline styles into its diagrams); and no `fetch` or other connections, `<base>` address, or form submission.
+- Stylesheets in `workspaceWiki.site.customCss` load only once the workspace is trusted; see [Untrusted Workspaces](./settings.md#untrusted-workspaces).
 - `localResourceRoots` is the extension's `dist/webview` and `media` folders plus the workspace folders.
 - [Pages from another source](#pages-from-another-source) have a narrower policy and further checks.
-- Markdown and HTML pass through DOMPurify, which removes scripts, event handlers, and `javascript:` URLs; `<style>`, `<form>`, `<iframe>`, `<object>`, `<embed>`, `<base>`, `<meta>`, and `<link>` are removed as well. Every `data-*` attribute a document writes is removed, so a page cannot set the `data-vscode-context` a right-click command acts on or the `data-uri` a click follows.
-- Mermaid runs with `securityLevel: 'strict'`.
+- Markdown and HTML pass through DOMPurify, which removes scripts, event handlers, and `javascript:` URLs; `<style>`, `<form>`, `<iframe>`, `<object>`, `<embed>`, `<base>`, `<meta>`, `<link>`, `<map>`, and `<area>` are removed as well. Every `data-*` attribute a document writes is removed, so a page cannot set the `data-vscode-context` a right-click command acts on or the `data-uri` a click follows.
+- A diagram can write CSS, through its theme, its classes, or a label. [`mermaid.ts`](../../src/site/webview/mermaid.ts) runs Mermaid in a hidden frame and shows each drawing in a sandboxed frame that cannot run scripts, so that CSS cannot match the local paths in the page's links and send them to a website.
+- Mermaid runs with `securityLevel: 'strict'`, and a diagram cannot set `themeCSS`, `fontFamily`, `altFontFamily`, or `dompurifyConfig`.
 - The host type-checks every webview message with `parseViewMessage` and every right-click context with `parseSiteContext`, both in [`messages.ts`](../../src/site/messages.ts).
 - [`WikiSiteManager`](../../src/site/sitePanel.ts) serves two kinds of page: those in the wiki tree, and those inside a workspace folder that a command or the README lookup opened while the tree was loading, until a refresh has reloaded the tree. A URI the webview names is added to them only when it is already in the part of the tree loaded so far.
 - Links are followed only from a served page, and right-clicks on a page act only on a served page. A link to any other file opens only when the file is inside a workspace folder after `.` and `..` segments resolve.
 - External links open only for `http`, `https`, `mailto`, `tel`, and `ftp`.
+- **Copy Link Address** leaves out tabs and line breaks, since a terminal runs each line pasted into it.
 - The page stops a link's click from reaching the window, where VS Code's own handler would open the link again without these checks.
 
 ## Keeping current
 
-- A `workspaceWiki` setting change, a workspace folder being added or removed, or the **Refresh** command calls `WikiSiteManager.refresh`, which reloads the tree, logo, and settings into every tab. Open sources reload too: a folder is listed again each time, a repository on **Refresh**. A setting change lists a repository again only when it was listed folder by folder and the setting now shows a folder that was left out.
+- A `workspaceWiki` setting change, a workspace folder being added or removed, trust being granted, or the **Refresh** command calls `WikiSiteManager.refresh`, which reloads the tree, logo, and settings into every tab. Open sources reload too: a folder is listed again each time, a repository on **Refresh**. A setting change lists a repository again only when it was listed folder by folder and the setting now shows a folder that was left out.
 - Saving a document re-reads its search text and re-renders it in any tab showing it.
 - A tab's history and expanded folders are saved with the webview's `setState`, so a tab moved to the background and back returns to the same page. At most 50 routes are saved, always including the current one.
 

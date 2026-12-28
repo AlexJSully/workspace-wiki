@@ -10,8 +10,8 @@ import * as vscode from 'vscode';
  *
  * Registers the Workspace Wiki view, the Wiki Site, and their commands, then wires the listeners that
  * keep both current: active-editor changes drive auto-reveal, any `workspaceWiki` setting change
- * re-syncs `openWith` and refreshes the tree and site, a workspace folder added or removed refreshes
- * them too, and a saved document re-renders in any site tab showing it. Every disposable is
+ * re-syncs `openWith` and refreshes the tree and site, a workspace folder added or removed or trust
+ * granted refreshes them too, and a saved document re-renders in any site tab showing it. Every disposable is
  * pushed onto the context.
  *
  * @param context The extension context whose subscriptions receive each disposable
@@ -181,6 +181,9 @@ export function activate(context: vscode.ExtensionContext) {
 
 	const foldersChangeListener = vscode.workspace.onDidChangeWorkspaceFolders(refresh);
 
+	// Trust changes which values are used even when no setting's own value changes.
+	const trustListener = vscode.workspace.onDidGrantWorkspaceTrust(refresh);
+
 	// Reveal the currently active file when the tree becomes visible
 	const treeVisibilityListener = treeView.onDidChangeVisibility((e) => {
 		if (e.visible) {
@@ -208,6 +211,7 @@ export function activate(context: vscode.ExtensionContext) {
 		editorChangeListener,
 		configurationChangeListener,
 		foldersChangeListener,
+		trustListener,
 		treeVisibilityListener,
 		initialRevealListener,
 		siteManager,

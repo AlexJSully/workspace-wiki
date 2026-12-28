@@ -162,21 +162,17 @@ export function getShowIgnoredFiles(): boolean {
 }
 
 /**
- * Reads the `openWith` entries the user set, ignoring the ones this extension ships as defaults.
+ * Reads the `openWith` entries in the user's own settings, not a workspace's or this extension's
+ * defaults.
  *
  * A default is not a request. Widening `supportedExtensions` from the merged value would let a new
  * key shipped in `package.json` rewrite the settings file of every user whose list predates it.
  *
- * @returns The user's own `openWith` entries, merged in VS Code's precedence order
+ * @param config The `workspaceWiki` configuration
+ * @returns The user's own `openWith` entries
  */
 function getUserSetOpenWith(config: vscode.WorkspaceConfiguration): Record<string, string> {
-	const inspected = config.inspect<Record<string, string>>('openWith');
-
-	return {
-		...(inspected?.globalValue ?? {}),
-		...(inspected?.workspaceValue ?? {}),
-		...(inspected?.workspaceFolderValue ?? {}),
-	};
+	return config.inspect<Record<string, string>>('openWith')?.globalValue ?? {};
 }
 
 /**

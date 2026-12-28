@@ -111,6 +111,8 @@ Default mode for opening files: "preview" or "editor" (default: "preview").
 
 Commands to use for opening different file types. This supports adding other extensions' commands for specialized previews.
 
+Set this in your user settings. A value in a workspace's or dev container's settings is ignored, even once you trust the workspace, so a folder cannot choose the command a click runs. The setting applies to all your VS Code profiles.
+
 Any extension you add here that is not already in `supportedExtensions` is added to it, and the updated list is written to your workspace settings.
 
 ```json
@@ -209,7 +211,7 @@ Look of the Wiki Site (default: `vscode`, which follows your colour theme). `pap
 
 #### `workspaceWiki.site.customCss`
 
-Stylesheets, as paths relative to the first workspace folder, loaded after the theme (default: none). Override the `--wiki-*` variables on `.wiki` to restyle the site:
+Stylesheets, as paths relative to the first workspace folder, loaded after the theme (default: none). None load until you [trust the workspace](https://code.visualstudio.com/docs/editing/workspaces/workspace-trust), even ones in your user settings. Override the `--wiki-*` variables on `.wiki` to restyle the site:
 
 ```json
 {

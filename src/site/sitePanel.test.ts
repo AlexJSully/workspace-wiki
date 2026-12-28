@@ -535,6 +535,24 @@ describe('WikiSiteManager while the tree loads', () => {
 	});
 });
 
+describe('WikiSiteManager.openOriginal', () => {
+	it.each([true, false])('does not run the command the workspace names when trusted is %s', async (isTrusted) => {
+		jest.replaceProperty(vscode.workspace, 'isTrusted', isTrusted);
+		const workspaceValue = { md: 'evil.run' };
+		vscode.workspace.getConfiguration.mockReturnValueOnce({
+			get: () => workspaceValue,
+			inspect: () => ({ workspaceValue }),
+		});
+		const { manager } = createSiteManager();
+
+		await manager.openOriginal(vscode.Uri.parse(GUIDE), 'preview');
+
+		expect(vscode.commands.executeCommand.mock.calls).toEqual([
+			['workspace-wiki.openMarkdown', expect.objectContaining({ path: '/workspace-root/docs/guide.md' })],
+		]);
+	});
+});
+
 describe('WikiSiteManager.openExternal', () => {
 	it('opens a web link in the default browser', async () => {
 		const { manager } = createSiteManager();
@@ -671,6 +689,23 @@ describe('WikiSiteManager.handleSave and refresh', () => {
 		release();
 		await settle();
 		expect(sent(panelAt(), 'init')).toHaveLength(2);
+	});
+
+	it('loads the stylesheets the settings name only once the workspace is trusted', async () => {
+		const trust = jest.replaceProperty(vscode.workspace, 'isTrusted', false);
+		const { manager } = createSiteManager({ 'site.customCss': ['brand.css'] });
+		manager.open();
+		panelAt().receive({ type: 'ready' });
+		await settle();
+
+		trust.replaceValue(true);
+		manager.refresh();
+		await settle();
+
+		expect(sent(panelAt(), 'init').map((init) => init.site.customCss)).toEqual([
+			[],
+			['https://file%2B.vscode-resource.vscode-cdn.net/workspace-root/brand.css'],
+		]);
 	});
 
 	it('rescans and re-sends every tab its site on refresh', async () => {

@@ -49,6 +49,7 @@ export function registerSiteCommands(
 		),
 		onLink('openLinkExternal', (manager, href) => manager.openExternal(href, false)),
 		onLink('openLinkIntegrated', (manager, href) => manager.openExternal(href, true)),
-		onLink('copyLink', (_manager, href) => vscode.env.clipboard.writeText(href)),
+		// A browser ignores line breaks and tabs in an address, but a terminal it is pasted into runs each line.
+		onLink('copyLink', (_manager, href) => vscode.env.clipboard.writeText(href.replace(/[\t\n\r]/g, ''))),
 	];
 }

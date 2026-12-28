@@ -154,6 +154,34 @@ describe('fileUtils', () => {
 		])('expands $pattern', ({ pattern, expected }) => {
 			expect(expandBraces(pattern)).toEqual(expected);
 		});
+
+		it('leaves a pattern spelling out more than a thousand alternatives as written, with a warning', () => {
+			const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+			const thousand = `{${Array.from({ length: 1000 }, (_, i) => i).join(',')}}`;
+
+			expect(expandBraces(thousand)).toHaveLength(1000);
+			expect(expandBraces(`{x,${thousand}}`)).toEqual([`{x,${thousand}}`]);
+			expect(expandBraces(`{${','.repeat(200_000)}}`)).toHaveLength(1);
+			expect(expandBraces('{a,b}'.repeat(16))).toEqual(['{a,b}'.repeat(16)]);
+
+			expect(warn).toHaveBeenCalledTimes(3);
+			expect(warn).toHaveBeenLastCalledWith(expect.stringContaining('{a,b}{a,b}'));
+			warn.mockRestore();
+		});
+
+		it('leaves a pattern as written when unwrapping it reads too many characters', () => {
+			const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+			const nested = `${'{'.repeat(20_000)}a${'}'.repeat(20_000)}`;
+			const longTail = `{${','.repeat(500)}}${'*a'.repeat(480)}`;
+
+			expect(expandBraces('{{{a}}}')).toEqual(['a']);
+			expect(expandBraces(nested)).toEqual([nested]);
+			expect(expandBraces(longTail)).toEqual([longTail]);
+
+			expect(warn).toHaveBeenCalledTimes(2);
+			expect(warn.mock.calls[0][0].length).toBeLessThan(300);
+			warn.mockRestore();
+		});
 	});
 
 	describe('matchesGlobPattern', () => {
@@ -197,7 +225,63 @@ describe('fileUtils', () => {
 			expect(matchesGlobPattern(path, [pattern])).toBe(expected);
 		});
 
-		it('gives the same answers after more patterns than it caches', () => {
+		test.each([
+			{ path: '/docs/a/b.md', pattern: '**/docs/*b.md', expected: false, rule: 'an asterisk stops at a slash' },
+			{ path: '/docs/a/b.md', pattern: '**/docs/**b.md', expected: true, rule: 'two asterisks cross one' },
+			{ path: '/ab/a/abc', pattern: '**/a*c', expected: true, rule: 'a later folder is tried when one fails' },
+			{ path: '/x/ababc', pattern: '**/*abc', expected: true, rule: 'an asterisk takes a repeated start' },
+			{
+				path: '/a/b/x/b/c',
+				pattern: '**/a/**/b/c',
+				expected: true,
+				rule: 'two asterisks take a repeated folder',
+			},
+			{ path: 'docs/a.md', pattern: '/docs/*.md', expected: true, rule: 'a leading slash means the root' },
+			{
+				path: 'x/docs/a.md',
+				pattern: '/docs/*.md',
+				expected: false,
+				rule: 'a leading slash means only the root',
+			},
+			{ path: 'x/docs/a.md', pattern: 'docs/*.md', expected: true, rule: 'a folder path matches at any folder' },
+			{ path: 'xdocs/a.md', pattern: 'docs/*.md', expected: false, rule: 'a folder path starts a folder name' },
+			{ path: '/docs', pattern: '**/docs/**', expected: false, rule: 'a folder pattern needs its slash' },
+		])('$rule: $path against $pattern', ({ path, pattern, expected }) => {
+			expect(matchesGlobPattern(path, [pattern])).toBe(expected);
+		});
+
+		// A workspace sets these patterns, so one must not be able to stall the extension.
+		test.each([
+			{ kind: 'asterisks', path: `/${'a'.repeat(120)}.md`, pattern: `**/${'*a'.repeat(6)}b` },
+			{ kind: 'double asterisks', path: `/${'a/'.repeat(60)}c`, pattern: `${'**/a/'.repeat(8)}b` },
+			{
+				kind: 'alternatives with an asterisk after a double one',
+				path: `/${`${'a'.repeat(250)}/`.repeat(4)}x.md`,
+				pattern: `{${Array.from({ length: 50 }, (_, i) => `**a*${'a'.repeat(120)}b${i}`).join(',')}}`,
+			},
+		])('rejects a path in under a second against many $kind', ({ path, pattern }) => {
+			const started = performance.now();
+
+			expect(matchesGlobPattern(path, [pattern])).toBe(false);
+			expect(performance.now() - started).toBeLessThan(1000);
+		});
+
+		it('limits the alternatives of a whole list, and still applies the patterns that fit', () => {
+			const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+			const group = (name: string) => `**/{${Array.from({ length: 600 }, (_, i) => `${name}${i}`).join(',')}}`;
+			const patterns = [group('a'), group('b'), '**/{docs,guides}', '**/plain'];
+
+			expect(matchesGlobPattern('/x/a599', patterns)).toBe(true);
+			expect(matchesGlobPattern('/x/b0', patterns)).toBe(false);
+			expect(matchesGlobPattern('/x/guides', patterns)).toBe(true);
+			expect(matchesGlobPattern('/x/plain', patterns)).toBe(true);
+
+			expect(warn).toHaveBeenCalledTimes(1);
+			expect(warn).toHaveBeenCalledWith(expect.stringContaining('**/{b0,b1'));
+			warn.mockRestore();
+		});
+
+		it('gives the same answers after many other lists', () => {
 			const patterns = Array.from({ length: 600 }, (_, i) => `**/dir${i}/*.md`);
 
 			for (const pattern of patterns) {

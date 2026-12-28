@@ -1,5 +1,5 @@
 import type { ExternalSourceInfo, WorkspaceLike } from '@types';
-import { expandBraces, matchesGlobPattern } from '@utils';
+import { expandAllBraces, matchesGlobPattern, splitFirstBrace } from '@utils';
 import * as vscode from 'vscode';
 
 /** Bytes read of one file at most. */
@@ -50,7 +50,12 @@ export interface ListedWorkspace extends WorkspaceLike {
  * @returns Whether a path from the root matches; nothing matches when there is no glob
  */
 function globMatcher(glob: vscode.GlobPattern | null | undefined): (path: string) => boolean {
-	const patterns = expandBraces((typeof glob === 'string' ? glob : glob?.pattern) ?? '').filter(Boolean);
+	const text = (typeof glob === 'string' ? glob : glob?.pattern) ?? '';
+	// The scanner joins its excludes into one `{a,b}`; split first, one too large to expand leaves the others.
+	const split = splitFirstBrace(text) ?? [text];
+	// Text around the group would be repeated by every part, so a glob that grows is not a join.
+	const isJoin = split.reduce((length, part) => length + part.length, 0) <= text.length;
+	const patterns = expandAllBraces(isJoin ? split : [text]).filter(Boolean);
 	const anywhere = patterns.filter((pattern) => pattern.startsWith('**/'));
 	const fromRoot = patterns
 		.filter((pattern) => !pattern.startsWith('**/'))

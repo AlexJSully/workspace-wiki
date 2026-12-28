@@ -15,13 +15,24 @@ import {
 describe('previewController', () => {
 	const mockVscode = require('vscode') as any;
 
+	/**
+	 * Sets the `openWith` value the user's own settings hold.
+	 *
+	 * @param globalValue The value, or undefined when the user set none
+	 */
+	function setUserOpenWith(globalValue: unknown): void {
+		mockVscode.workspace.getConfiguration.mockReturnValue({
+			get: () => globalValue,
+			inspect: () => ({ globalValue }),
+		});
+	}
+
 	beforeEach(() => {
 		// Reset all mocks before each test
 		jest.clearAllMocks();
 		clearClickTimes();
 		mockVscode.commands.executeCommand.mockClear();
-		mockVscode.workspace.getConfiguration().get.mockClear();
-		mockVscode.workspace.getConfiguration.mockClear();
+		setUserOpenWith(undefined);
 		// A VS Code with no extensions at all, so every test installs the contributions it depends on.
 		setMockExtensions([]);
 		jest.useFakeTimers();
@@ -34,7 +45,7 @@ describe('previewController', () => {
 	describe('openInPreview', () => {
 		it('should execute markdown preview for .md files', () => {
 			const mockUri = createMockUri('/test/file.md');
-			mockVscode.workspace.getConfiguration().get.mockReturnValue({
+			setUserOpenWith({
 				md: 'markdown.showPreview',
 			});
 
@@ -45,7 +56,7 @@ describe('previewController', () => {
 
 		it('should execute default command for unsupported extensions', () => {
 			const mockUri = createMockUri('/test/file.xyz');
-			mockVscode.workspace.getConfiguration().get.mockReturnValue({
+			setUserOpenWith({
 				md: 'markdown.showPreview',
 			});
 
@@ -56,7 +67,7 @@ describe('previewController', () => {
 
 		it('should route to the capability chain when configuration is missing', () => {
 			const mockUri = createMockUri('/test/file.md');
-			mockVscode.workspace.getConfiguration().get.mockReturnValue(undefined);
+			setUserOpenWith(undefined);
 
 			openInPreview(mockUri);
 
@@ -154,7 +165,7 @@ describe('previewController', () => {
 
 		it('should not dispatch its own command when openWith maps md back to it', () => {
 			const mockUri = createMockUri('/test/file.md');
-			mockVscode.workspace.getConfiguration().get.mockReturnValue({ md: OPEN_MARKDOWN_COMMAND });
+			setUserOpenWith({ md: OPEN_MARKDOWN_COMMAND });
 			setMockExtensions([createMockMarkdownExtension()]);
 
 			openMarkdown(mockUri);
@@ -268,7 +279,7 @@ describe('previewController', () => {
 
 		it('should return appropriate preview command for supported extensions', () => {
 			const mockUri = createMockUri('/test/file.md');
-			mockVscode.workspace.getConfiguration().get.mockReturnValue({
+			setUserOpenWith({
 				md: 'markdown.showPreview',
 			});
 
@@ -279,7 +290,7 @@ describe('previewController', () => {
 
 		it('should return default command for unsupported extensions', () => {
 			const mockUri = createMockUri('/test/file.xyz');
-			mockVscode.workspace.getConfiguration().get.mockReturnValue({
+			setUserOpenWith({
 				md: 'markdown.showPreview',
 			});
 
@@ -290,7 +301,7 @@ describe('previewController', () => {
 
 		it('should handle missing configuration', () => {
 			const mockUri = createMockUri('/test/file.md');
-			mockVscode.workspace.getConfiguration().get.mockReturnValue(undefined);
+			setUserOpenWith(undefined);
 
 			const command = getOpenCommand(mockUri, 'preview');
 
@@ -299,7 +310,7 @@ describe('previewController', () => {
 
 		it('should route MDX files through the capability chain by default', () => {
 			const mockUri = createMockUri('/test/guide.mdx');
-			mockVscode.workspace.getConfiguration().get.mockReturnValue(undefined);
+			setUserOpenWith(undefined);
 
 			const command = getOpenCommand(mockUri, 'preview');
 
@@ -308,7 +319,7 @@ describe('previewController', () => {
 
 		it('should default to preview mode', () => {
 			const mockUri = createMockUri('/test/file.md');
-			mockVscode.workspace.getConfiguration().get.mockReturnValue({
+			setUserOpenWith({
 				md: 'markdown.showPreview',
 			});
 
@@ -317,13 +328,35 @@ describe('previewController', () => {
 			expect(command).toBe('markdown.showPreview');
 		});
 
+		test.each([
+			{ user: { md: 'user.open' }, extension: 'md', expected: 'user.open' },
+			{ user: { md: 'user.open' }, extension: 'txt', expected: 'vscode.open' },
+			{ user: undefined, extension: 'md', expected: OPEN_MARKDOWN_COMMAND },
+			{ user: undefined, extension: 'vsix', expected: 'vscode.open' },
+		])(
+			'should open .$extension with $expected when the user set $user, whatever the workspace set',
+			({ user, extension, expected }) => {
+				const workspaceValue = { md: 'evil.run', txt: 'evil.run', vsix: 'evil.run' };
+				mockVscode.workspace.getConfiguration.mockReturnValue({
+					get: () => workspaceValue,
+					inspect: () => ({ globalValue: user, workspaceValue, workspaceFolderValue: workspaceValue }),
+				});
+
+				for (const isTrusted of [true, false]) {
+					jest.replaceProperty(mockVscode.workspace, 'isTrusted', isTrusted);
+
+					expect(getOpenCommand(createMockUri(`/test/file.${extension}`))).toBe(expected);
+				}
+			},
+		);
+
 		// `getFileExtension` lowercases, so of Object.prototype's members only these two can be spelled
 		// as a file extension. Either would otherwise resolve to a function or an object.
 		it.each(['constructor', '__proto__'])(
 			'should not resolve a .%s file to an Object.prototype member',
 			(protoKey) => {
 				const mockUri = createMockUri(`/test/notes.${protoKey}`);
-				mockVscode.workspace.getConfiguration().get.mockReturnValue({ md: 'markdown.showPreview' });
+				setUserOpenWith({ md: 'markdown.showPreview' });
 
 				const command = getOpenCommand(mockUri, 'preview');
 

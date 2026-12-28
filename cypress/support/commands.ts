@@ -34,6 +34,13 @@ declare global {
 			 */
 			clearPosted(): Chainable<void>;
 			/**
+			 * Waits for one of the page's diagrams and enters the frame it is drawn in.
+			 *
+			 * @param _index Its place on the page, from 0, the default
+			 * @returns The frame's body
+			 */
+			diagram(_index?: number): Chainable<JQuery<HTMLElement>>;
+			/**
 			 * Injects axe and checks the page, logging each violation to the terminal.
 			 *
 			 * @returns The chain
@@ -71,6 +78,14 @@ Cypress.Commands.add('clearPosted', () => {
 	cy.window().its('__harness').invoke('clearPosted');
 });
 
+Cypress.Commands.add('diagram', (index = 0) =>
+	cy
+		.get<HTMLIFrameElement>('pre.mermaid.mermaid-rendered iframe', { timeout: 15000 })
+		.eq(index)
+		.its('0.contentDocument.body')
+		.then((body: HTMLElement) => cy.wrap(Cypress.$(body))),
+);
+
 /**
  * Logs each accessibility violation in the terminal so a failure names the offending rule and elements.
  *
@@ -98,7 +113,21 @@ Cypress.Commands.add('a11yCheck', () => {
 		}
 	});
 	cy.window().its('axe').should('exist');
-	cy.checkA11y(undefined, undefined, logViolations);
+	cy.get('pre.mermaid:not(.mermaid-rendered, .mermaid-failed)', { timeout: 15000 }).should('not.exist');
+	cy.checkA11y(undefined, { iframes: false }, logViolations);
+
+	// axe cannot run in a diagram's frame, which allows no script, so a copy of each drawing is checked in the page.
+	cy.document().then((doc) => {
+		const frames = [...doc.querySelectorAll<HTMLIFrameElement>('pre.mermaid iframe')];
+		if (frames.length === 0) {
+			return;
+		}
+		const copies = doc.createElement('div');
+		copies.id = 'DiagramCopies';
+		copies.append(...frames.map((frame) => doc.importNode(frame.contentDocument!.querySelector('svg')!, true)));
+		doc.querySelector('.page-body')!.append(copies);
+		cy.checkA11y('#DiagramCopies', undefined, logViolations);
+	});
 });
 
 export {};

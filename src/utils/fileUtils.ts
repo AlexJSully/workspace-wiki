@@ -81,17 +81,37 @@ export function getFileName(path: string): string {
 	return parts[parts.length - 1] || '';
 }
 
+/** Alternatives a list of patterns may spell out; each group multiplies them, so a short one can name millions. */
+const MAX_ALTERNATIVES = 1000;
+
+/** Characters read while expanding a list of patterns, which also bounds the length of all alternatives together. */
+const MAX_EXPANSION_CHARACTERS = 50_000;
+
+/** What the patterns of a list not yet expanded may still use of the limits. */
+interface ExpansionBudget {
+	alternatives: number;
+	characters: number;
+}
+
 /**
- * Expands the `{a,b}` alternations of a glob into one pattern per alternative, as VS Code's own glob
- * matcher reads them. Nested groups expand fully; a brace with no closing partner is left as written.
+ * Starts the limits of a list.
+ *
+ * @returns The limits, with nothing used
+ */
+function fullBudget(): ExpansionBudget {
+	return { alternatives: MAX_ALTERNATIVES, characters: MAX_EXPANSION_CHARACTERS };
+}
+
+/**
+ * Splits a glob at its first `{a,b}` alternation.
  *
  * @param pattern The glob
- * @returns Every pattern the alternations spell out, or the pattern alone when it has none
+ * @returns The pattern once per alternative, or undefined when it has no alternation or never closes it
  */
-export function expandBraces(pattern: string): string[] {
+export function splitFirstBrace(pattern: string): string[] | undefined {
 	const open = pattern.indexOf('{');
 	if (open === -1) {
-		return [pattern];
+		return undefined;
 	}
 
 	// Find the matching close brace and the top-level commas between them.
@@ -113,80 +133,162 @@ export function expandBraces(pattern: string): string[] {
 		}
 	}
 	if (close === -1) {
-		return [pattern];
+		return undefined;
 	}
 
 	const head = pattern.slice(0, open);
 	const tail = pattern.slice(close + 1);
 	const bounds = [open, ...commas, close];
-	const alternatives = bounds.slice(0, -1).map((start, index) => pattern.slice(start + 1, bounds[index + 1]));
-
-	return alternatives.flatMap((alternative) => expandBraces(`${head}${alternative}${tail}`));
+	return bounds.slice(0, -1).map((start, index) => `${head}${pattern.slice(start + 1, bounds[index + 1])}${tail}`);
 }
 
-/** Compiled matchers by pattern, so a pattern applied to every file of a scan is converted once. */
-const compiledGlobs = new Map<string, ((path: string) => boolean)[]>();
-/** Patterns cached at most; the cache restarts past this, since settings rarely hold more. */
-const MAX_COMPILED_GLOBS = 500;
+/**
+ * Warns that a glob is too large to expand, so its braces match only themselves.
+ *
+ * @param pattern The glob
+ * @returns The glob alone
+ */
+function leaveAsWritten(pattern: string): string[] {
+	console.warn(
+		`[WorkspaceWiki] A glob pattern has too many {a,b} alternatives and is read without them: ${pattern.slice(0, 100)}`,
+	);
+	return [pattern];
+}
+
+/**
+ * Expands the `{a,b}` alternations of a glob into one pattern per alternative, as VS Code's own glob
+ * matcher reads them. Nested groups expand fully; a brace with no closing partner is left as written.
+ *
+ * @param pattern The glob
+ * @param budget What it may use, reduced by what it does; a pattern that needs more uses none of it
+ * @returns Every pattern the alternations spell out, or the pattern alone when it has none or needs
+ * more than the budget
+ */
+export function expandBraces(pattern: string, budget = fullBudget()): string[] {
+	if (!pattern.includes('{')) {
+		return [pattern];
+	}
+
+	const expanded: string[] = [];
+	const pending = [pattern];
+	let charactersRead = 0;
+
+	for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+		charactersRead += next.length;
+		if (charactersRead > budget.characters) {
+			return leaveAsWritten(pattern);
+		}
+
+		const alternatives = splitFirstBrace(next);
+		if (!alternatives) {
+			expanded.push(next);
+			continue;
+		}
+
+		// Every pending pattern gives at least one more.
+		if (expanded.length + pending.length + alternatives.length > budget.alternatives) {
+			return leaveAsWritten(pattern);
+		}
+		pending.push(...alternatives.reverse());
+	}
+
+	budget.alternatives -= expanded.length;
+	budget.characters -= charactersRead;
+	return expanded;
+}
+
+/**
+ * Expands every glob of a list with {@link expandBraces}, within one set of limits for the whole list.
+ *
+ * @param patterns The globs
+ * @returns The patterns they spell out, in order
+ */
+export function expandAllBraces(patterns: string[]): string[] {
+	const budget = fullBudget();
+	return patterns.flatMap((pattern) => expandBraces(pattern, budget));
+}
+
+/** Compiled matchers by list of patterns, so a list applied to every file of a scan is converted once. */
+const compiledGlobs = new WeakMap<string[], ((path: string) => boolean)[]>();
+
+/**
+ * Matches a whole path against a glob's `*`, `**`, and `?`.
+ *
+ * Reads the glob once, keeping every point in the path it can have reached, so the work is at most the
+ * glob's length times the path's.
+ *
+ * @param glob A lowercased glob with no `{a,b}` alternations
+ * @param path A lowercased, forward-slash path
+ * @returns `true` when the glob describes the entire path
+ */
+function matchesWildcards(glob: string, path: string): boolean {
+	// `reached[i]` is 1 when the glob read so far describes the first `i` characters of the path.
+	const reached = new Uint8Array(path.length + 1);
+	reached[0] = 1;
+
+	for (let globIndex = 0; globIndex < glob.length; globIndex++) {
+		const char = glob[globIndex];
+		let anyReached = 0;
+
+		if (char === '*') {
+			const crossesFolders = glob[globIndex + 1] === '*';
+			for (let i = 0; i <= path.length; i++) {
+				anyReached ||= reached[i];
+				reached[i] = anyReached;
+				if (path[i] === '/' && !crossesFolders) {
+					anyReached = 0;
+				}
+			}
+			if (crossesFolders) {
+				globIndex++;
+			}
+			continue;
+		}
+
+		// Backwards, so each position is read before it is overwritten.
+		for (let i = path.length; i > 0; i--) {
+			const matches = char === path[i - 1] || (char === '?' && path[i - 1] !== '/');
+			reached[i] = matches ? reached[i - 1] : 0;
+			anyReached ||= reached[i];
+		}
+		reached[0] = 0;
+		if (!anyReached) {
+			return false;
+		}
+	}
+
+	return reached[path.length] === 1;
+}
 
 /**
  * Converts one glob, after brace expansion, to a matcher over a lowercased, forward-slash path.
  *
  * @param pattern A glob with no `{a,b}` alternations
- * @returns The matcher; a pattern that does not form a valid expression matches by substring
+ * @returns The matcher
  */
 function compileGlob(pattern: string): (path: string) => boolean {
-	try {
-		let regexPattern = pattern.toLowerCase();
+	const glob = pattern.toLowerCase();
+	// Every match contains the text between the wildcards, and looking for it rules out most paths at once.
+	const texts = glob.split(/[*?]+/).filter(Boolean);
+	const mayMatch = (path: string) => texts.every((text) => path.includes(text));
 
-		// Escape special regex characters except glob ones
-		regexPattern = regexPattern.replace(/[.+^${}()|[\]\\]/g, '\\$&');
-
-		// Handle glob patterns
-		regexPattern = regexPattern
-			.replace(/\*\*/g, '___DOUBLESTAR___') // Placeholder for **
-			.replace(/\*/g, '[^/]*') // * matches any characters except /
-			.replace(/___DOUBLESTAR___/g, '.*') // ** matches any characters including /
-			.replace(/\?/g, '[^/]'); // ? matches any single character except /
-
-		// Handle anchoring based on pattern
-		if (pattern.startsWith('**/')) {
-			// **/ at start means match anywhere, which an unanchored expression does without a leading `.*`
-			regexPattern = regexPattern.slice(2);
-		} else if (pattern.startsWith('/')) {
-			// / at start means match from root
-			regexPattern = '^' + regexPattern.substring(1);
-		} else if (pattern.includes('/')) {
-			// Contains slash but doesn't start with ** or /, match from any directory boundary
-			regexPattern = '(^|/)' + regexPattern;
-		} else {
-			// No slash, match filename only (no directories allowed)
-			regexPattern = '^' + regexPattern;
-		}
-
-		// Ensure proper ending
-		if (pattern.endsWith('/**')) {
-			// Ends with /**, already handled by .* conversion
-		} else {
-			regexPattern = regexPattern + '$';
-		}
-
-		const regex = new RegExp(regexPattern);
-		return (path) => regex.test(path);
-	} catch {
-		// If regex is invalid, do simple string matching
-		const needle = pattern.toLowerCase();
-		return (path) => path.includes(needle);
+	if (glob.startsWith('**/') || !glob.includes('/')) {
+		// **/ at start means match anywhere; no slash means match the filename only
+		return (path) => mayMatch(path) && matchesWildcards(glob, path);
 	}
+
+	// / at start means match from root; any other slash, from any directory boundary, the root included
+	const rooted = glob.startsWith('/') ? glob : `**/${glob}`;
+	return (path) => mayMatch(`/${path}`) && matchesWildcards(rooted, `/${path}`);
 }
 
 /**
  * Checks if a file path matches any of the given glob patterns
  *
- * Patterns are converted to regular expressions: `**` matches across path segments, though a leading
- * `**\/` needs at least one `/` before the rest, so it never matches a bare file name; `*` matches
- * within a segment, `?` matches a single non-slash character, and `{a,b}` matches either alternative.
- * An invalid pattern falls back to a substring match. Each pattern is converted once and reused.
+ * `**` matches across path segments, though a leading `**\/` needs at least one `/` before the rest,
+ * so it never matches a bare file name; `*` matches within a segment, `?` matches a single non-slash
+ * character, and `{a,b}` matches either alternative. Every other character stands for itself. A list
+ * is converted once and reused, so a caller does not change it afterwards.
  *
  * @param filePath The file path to test
  * @param patterns The glob patterns to match against
@@ -199,20 +301,12 @@ export function matchesGlobPattern(filePath: string, patterns: string[]): boolea
 
 	const normalizedPath = normalizePath(filePath).toLowerCase();
 
-	return patterns.some((pattern) => {
-		if (typeof pattern !== 'string') {
-			return false;
-		}
-		let matchers = compiledGlobs.get(pattern);
-		if (!matchers) {
-			if (compiledGlobs.size >= MAX_COMPILED_GLOBS) {
-				compiledGlobs.clear();
-			}
-			matchers = expandBraces(pattern).map(compileGlob);
-			compiledGlobs.set(pattern, matchers);
-		}
-		return matchers.some((matches) => matches(normalizedPath));
-	});
+	let matchers = compiledGlobs.get(patterns);
+	if (!matchers) {
+		matchers = expandAllBraces(patterns.filter((pattern) => typeof pattern === 'string')).map(compileGlob);
+		compiledGlobs.set(patterns, matchers);
+	}
+	return matchers.some((matches) => matches(normalizedPath));
 }
 
 /**

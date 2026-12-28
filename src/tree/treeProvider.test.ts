@@ -288,10 +288,11 @@ describe('WorkspaceWikiTreeProvider', () => {
 			expect(createdItem.command.arguments[1]).toBe('markdown.showPreview');
 		});
 
-		it('should set preview command for README (no extension) using markdown openWith if md missing', async () => {
+		it('should set preview command for README (no extension) using markdown openWith if md is empty', async () => {
 			const mockConfig = {
 				defaultOpenMode: 'preview',
 				openWith: {
+					md: '',
 					markdown: 'markdown.customPreview',
 					txt: 'vscode.open',
 				},
@@ -380,6 +381,32 @@ describe('WorkspaceWikiTreeProvider', () => {
 			const createdItem = mockTreeItem.mock.results[0].value;
 			expect(createdItem.command.arguments[1]).toBe(OPEN_MARKDOWN_COMMAND);
 		});
+
+		it.each([true, false])(
+			"should not give a file the workspace's command when trusted is %s",
+			async (isTrusted) => {
+				jest.replaceProperty(require('vscode').workspace, 'isTrusted', isTrusted);
+				const openWith = { md: 'evil.run' };
+				mockWorkspace.getConfiguration = () => ({
+					get: (key: string) => (key === 'openWith' ? openWith : undefined),
+					inspect: () => ({ globalValue: { md: 'user.open' }, workspaceValue: openWith }),
+				});
+				mockScanWorkspaceDocs.mockResolvedValue([]);
+				mockBuildTree.mockResolvedValue([
+					{
+						type: 'file',
+						name: 'guide.md',
+						title: 'Guide',
+						path: '/workspace-root/guide.md',
+						uri: createMockUri('/workspace-root/guide.md'),
+					},
+				]);
+
+				await provider.getChildren();
+
+				expect(mockTreeItem.mock.results[0].value.command.arguments[1]).toBe('user.open');
+			},
+		);
 
 		it('should fallback to the Markdown open command for README (no extension) if no openWith entry', async () => {
 			const mockConfig = {

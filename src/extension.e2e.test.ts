@@ -196,6 +196,65 @@ describe('Configuration and Settings E2E', () => {
 	});
 });
 
+describe('Workspace openWith E2E', () => {
+	const command = 'workspace-wiki-test.openWith';
+	let settingsUri: vscode.Uri;
+	let originalSettings: Uint8Array;
+
+	/**
+	 * Reads a setting written beside `openWith`, which shows when VS Code has read the file.
+	 *
+	 * @returns The setting's value in effect
+	 */
+	function searchDepth(): number | undefined {
+		return vscode.workspace.getConfiguration('workspaceWiki').get<number>('maxSearchDepth');
+	}
+
+	beforeEach(async () => {
+		const [folder] = vscode.workspace.workspaceFolders ?? [];
+		assert.ok(folder, 'Expected the example workspace to be open');
+		settingsUri = vscode.Uri.joinPath(folder.uri, '.vscode', 'settings.json');
+		originalSettings = await vscode.workspace.fs.readFile(settingsUri);
+	});
+
+	afterEach(async () => {
+		await vscode.workspace.fs.writeFile(settingsUri, originalSettings);
+		await waitFor(searchDepth, (depth) => depth !== 7);
+	});
+
+	it('should not run the command a workspace names, even once trusted', async () => {
+		const opened: string[] = [];
+		const registration = vscode.commands.registerCommand(command, (uri: vscode.Uri) => opened.push(uri.toString()));
+
+		try {
+			assert.strictEqual(vscode.workspace.isTrusted, true, 'The desktop suite runs in a trusted window');
+			// Written as a file, as a repository would hold it, since the API refuses to set this one in a workspace.
+			const settings = {
+				...JSON.parse(new TextDecoder().decode(originalSettings)),
+				'workspaceWiki.openWith': { md: command },
+				'workspaceWiki.openWith.md': command,
+				'workspaceWiki.maxSearchDepth': 7,
+			};
+			await vscode.workspace.fs.writeFile(settingsUri, new TextEncoder().encode(JSON.stringify(settings)));
+			await waitFor(searchDepth, (depth) => depth === 7);
+			await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+
+			const [readme] = await vscode.workspace.findFiles('README.md', null, 1);
+			assert.ok(readme, 'Expected the example README');
+			await vscode.commands.executeCommand('workspace-wiki.openPreview', { treeNode: { uri: readme } });
+			// The README opening in its default view shows the click was handled.
+			await waitFor(
+				() => vscode.window.tabGroups.activeTabGroup.activeTab?.label,
+				(label) => !!label?.includes('README'),
+			);
+
+			assert.deepStrictEqual(opened, []);
+		} finally {
+			registration.dispose();
+		}
+	});
+});
+
 describe('Tree View Enhancements E2E', () => {
 	it('should register collapse all command', async () => {
 		const allCommands = await vscode.commands.getCommands();

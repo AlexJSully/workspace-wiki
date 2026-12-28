@@ -19,7 +19,7 @@ The TreeDataProvider is implemented in [`src/tree/treeProvider.ts`](../../src/tr
 - Supports sync functionality with active editor
 - Provides efficient URI lookups via node mapping
 - Handles tree view enhancements (collapse all, inline actions)
-- Validates `workspaceWiki.openWith` before using it, and falls back to extension defaults when the setting is malformed
+- Reads `workspaceWiki.openWith` from the user's own settings only, validates it, and falls back to extension defaults when the setting is malformed
 - In preview mode, opens an extensionless `README` using the Markdown command path (`md` or `markdown` mapping, then default)
 
 ## Path and identity handling
@@ -41,9 +41,9 @@ Every node carries a `uri`, folders included. A folder's URI is derived from a c
 
 ## Default click command resolution
 
-`createTreeItem()` reads `workspaceWiki.defaultOpenMode` and `workspaceWiki.openWith`, validates the
-`openWith` object through [`validateOpenWith`](../../src/controllers/previewController.ts), then
-chooses the default click command for each file. The shared default map comes from
+`createTreeItem()` reads `workspaceWiki.defaultOpenMode`, reads and validates the user's `workspaceWiki.openWith`
+through [`readOpenWith`](../../src/controllers/previewController.ts), then chooses the default click
+command for each file. The shared default map comes from
 [`DEFAULT_OPEN_WITH`](../../src/controllers/previewController.ts), which keeps the tree provider and
 preview controller on one fallback path.
 

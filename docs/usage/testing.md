@@ -121,6 +121,10 @@ available via the root `tsconfig.json` `types` entry, so tests can use
 
 - [`src/extension.test.ts`](../../src/extension.test.ts): Tests for main extension functionality and integration
 
+**Manifest Tests:**
+
+- [`src/test/manifest.test.ts`](../../src/test/manifest.test.ts): Tests that `package.json` withholds the settings an untrusted workspace or a dev container could misuse. The desktop runner always starts VS Code with workspace trust turned off, so no E2E test opens a window in Restricted Mode
+
 **E2E Tests:**
 
 - [`src/extension.e2e.test.ts`](../../src/extension.e2e.test.ts): End-to-end tests for extension behavior in VS Code

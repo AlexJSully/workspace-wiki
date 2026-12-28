@@ -6,12 +6,25 @@ import { mediaPlaceholder } from './pageMedia';
 
 /**
  * Tags removed from rendered documents on top of DOMPurify's defaults. A `<style>` would restyle the
- * whole site, and forms and frames have nowhere to go inside a webview.
+ * whole site, forms and frames have nowhere to go inside a webview, and the site follows only `<a>` links.
  */
-const FORBIDDEN_TAGS = ['style', 'form', 'iframe', 'frame', 'frameset', 'object', 'embed', 'base', 'meta', 'link'];
+const FORBIDDEN_TAGS = [
+	'style',
+	'form',
+	'iframe',
+	'frame',
+	'frameset',
+	'object',
+	'embed',
+	'base',
+	'meta',
+	'link',
+	'map',
+	'area',
+];
 
 /** Tags also removed from an external source's documents, which could load something or cover a link. */
-const EXTERNAL_FORBIDDEN_TAGS = ['source', 'track', 'map', 'area', 'image', 'feimage', 'dialog'];
+const EXTERNAL_FORBIDDEN_TAGS = ['source', 'track', 'image', 'feimage', 'dialog'];
 /**
  * Attributes removed from them, which could load something, place content over the site's own, or hide
  * where a link leads.
