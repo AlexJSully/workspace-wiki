@@ -1,6 +1,8 @@
+import type { HostToView, PageData, ViewToHost } from '@site/protocol';
 import type { WorkspaceLike } from '@types';
 import type * as vscode from 'vscode';
 import { URI } from 'vscode-uri';
+import { type VsCodeApi, createVscodeBridge } from '../site/webview/bridge';
 
 /**
  * Builds a URI for testing using the same implementation VS Code itself uses.
@@ -252,4 +254,52 @@ export function setMockExtensions(extensions: unknown[]): void {
 	// boundary stub `setupTests.ts` installs rather than adding a second seam.
 	const mockVscode = require('vscode') as { extensions: { all: unknown[] } };
 	mockVscode.extensions.all = extensions;
+}
+
+/**
+ * Creates a page as the host sends it to the Wiki Site's webview.
+ *
+ * @param data What differs from a Markdown page at `docs/guide.md`
+ * @returns The page
+ */
+export function createMockPage(data: Partial<PageData> = {}): PageData {
+	return {
+		uri: 'file:///workspace-root/docs/guide.md',
+		title: 'Guide',
+		path: 'docs/guide.md',
+		kind: 'markdown',
+		content: '',
+		resourceBase: 'https://files.test/docs',
+		rootBase: 'https://files.test',
+		...data,
+	};
+}
+
+/**
+ * Creates the webview's route to its host, recording what is posted and letting a test play the host.
+ *
+ * @param state The state saved for the tab, if any
+ * @returns The bridge; `posted` lists the messages sent, and `deliver` hands one to the webview
+ */
+export function createMockBridge(state?: unknown) {
+	const posted: ViewToHost[] = [];
+	// The object `acquireVsCodeApi()` returns, which exists only inside VS Code.
+	const api: VsCodeApi = {
+		postMessage: (message) => {
+			posted.push(message as ViewToHost);
+		},
+		getState: () => state,
+		setState: (next) => {
+			state = next;
+		},
+	};
+	// A target of its own keeps one test's messages from the sites earlier tests started.
+	const target = new EventTarget();
+	return {
+		...createVscodeBridge(api, target as Window),
+		posted,
+		deliver: (message: HostToView) => {
+			target.dispatchEvent(new MessageEvent('message', { data: message }));
+		},
+	};
 }

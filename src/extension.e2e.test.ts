@@ -120,10 +120,12 @@ describe('File Discovery and Scanning E2E', () => {
 	});
 
 	it('should find each kind of document once with the scan the tree uses', async () => {
+		// Scan the example workspace with its own settings.
 		const found = (await scanWorkspaceDocs(vscode.workspace)).map((uri) =>
 			vscode.workspace.asRelativePath(uri, false),
 		);
 
+		// One file of each kind is listed, with no duplicate.
 		for (const path of [
 			'README.md',
 			'file-types-test/test-markdown.markdown',
@@ -136,9 +138,11 @@ describe('File Discovery and Scanning E2E', () => {
 	});
 
 	it('should read markdown front matter via workspace fs', async () => {
+		// Find the fixture.
 		const files = await vscode.workspace.findFiles('file-types-test/test-md.md', null, 1);
 		assert.ok(files.length > 0, 'Expected the markdown fixture to be discoverable');
 
+		// Read it as the extension does, on any file system.
 		const contentBytes = await vscode.workspace.fs.readFile(files[0]);
 		const content = new TextDecoder().decode(contentBytes);
 
@@ -239,6 +243,7 @@ describe('Workspace openWith E2E', () => {
 	});
 
 	it('should not run the command a workspace names, even once trusted', async () => {
+		// Stand in for the command, noting each file it is asked to open.
 		const opened: string[] = [];
 		const registration = vscode.commands.registerCommand(command, (uri: vscode.Uri) => opened.push(uri.toString()));
 
@@ -255,6 +260,7 @@ describe('Workspace openWith E2E', () => {
 			await waitFor(searchDepth, (depth) => depth === 7);
 			await vscode.commands.executeCommand('workbench.action.closeAllEditors');
 
+			// Open a page, for which the workspace names that command.
 			const [readme] = await vscode.workspace.findFiles('README.md', null, 1);
 			assert.ok(readme, 'Expected the example README');
 			await vscode.commands.executeCommand('workspace-wiki.openPreview', { treeNode: { uri: readme } });
@@ -264,6 +270,7 @@ describe('Workspace openWith E2E', () => {
 				(label) => !!label?.includes('README'),
 			);
 
+			// The command was never run.
 			assert.deepStrictEqual(opened, []);
 		} finally {
 			registration.dispose();
@@ -518,9 +525,11 @@ describe('Wiki Site E2E', () => {
 	});
 
 	it('opens the Wiki Site in one tab, revealing it on a second call', async () => {
+		// Open the site once.
 		await vscode.commands.executeCommand('workspace-wiki.openSite');
 		await waitFor(siteTabs, (tabs) => tabs.length === 1);
 
+		// Open it again.
 		await vscode.commands.executeCommand('workspace-wiki.openSite');
 
 		assert.strictEqual(siteTabs().length, 1, 'A second open should reveal the existing tab');
@@ -530,9 +539,11 @@ describe('Wiki Site E2E', () => {
 		const [readme] = await vscode.workspace.findFiles('README.md', null, 1);
 		assert.ok(readme, 'Expected the example README');
 
+		// Open the page from the sidebar.
 		await vscode.commands.executeCommand('workspace-wiki.openInSite', readme);
 		await waitFor(siteTabs, (tabs) => tabs.length === 1);
 
+		// Open it again from the menu of the site, in a tab of its own.
 		await vscode.commands.executeCommand('workspace-wiki.site.openInNewTab', {
 			webviewSection: 'doc',
 			uri: readme.toString(),
@@ -571,6 +582,7 @@ describe('Wiki Site E2E', () => {
 			await waitFor(siteTabs, ([tab]) => tab?.label === 'Level One');
 			assert.strictEqual(source.complete, false, 'The page should be shown while the tree is loading');
 
+			// Let the searches finish, and the page stays as it was.
 			release();
 			await waitFor(
 				() => source.complete,
@@ -602,6 +614,7 @@ describe('Wiki Site E2E', () => {
 	}
 
 	it('shows a public repository from GitHub’s answers alone', async () => {
+		// Answer for GitHub, so the test needs no network.
 		const github = createFakeGithub({ files: { 'README.md': '# Home', 'docs/guide.md': '# Guide' } });
 		const realFetch = globalThis.fetch;
 		globalThis.fetch = github.fetch;
@@ -611,6 +624,8 @@ describe('Wiki Site E2E', () => {
 
 			// The webview names its tab after a page once it has rendered it.
 			await waitFor(siteTabs, ([tab]) => tab?.label === 'README · acme/docs@main');
+
+			// GitHub was asked for the branch, the list of files, and one page.
 			assert.deepStrictEqual(
 				github.requests.map(({ address }) => address),
 				[
@@ -627,6 +642,7 @@ describe('Wiki Site E2E', () => {
 	});
 
 	it('shows a folder outside the workspace', async () => {
+		// Write a page in a folder outside the workspace.
 		const folder = vscode.Uri.joinPath(vscode.Uri.file(os.tmpdir()), `workspace-wiki-${Date.now()}`);
 		await vscode.workspace.fs.writeFile(
 			vscode.Uri.joinPath(folder, 'README.md'),
@@ -634,9 +650,11 @@ describe('Wiki Site E2E', () => {
 		);
 		let manager: WikiSiteManager | undefined;
 		try {
+			// Open that folder as a site.
 			assert.strictEqual(vscode.workspace.getWorkspaceFolder(folder), undefined);
 			manager = openExternal(await openFolder(folder));
 
+			// The tab is named after the page and the folder.
 			await waitFor(siteTabs, ([tab]) => tab?.label.startsWith('Elsewhere · workspace-wiki-') ?? false);
 		} finally {
 			manager?.dispose();
@@ -645,6 +663,7 @@ describe('Wiki Site E2E', () => {
 	});
 
 	it('does not read a file of an outside folder through a link put above it later', async () => {
+		// Make a folder to open and another beside it.
 		const base = fs.mkdtempSync(path.join(os.tmpdir(), 'workspace-wiki-'));
 		const docs = path.join(base, 'wiki', 'docs');
 		const outside = path.join(base, 'outside');
@@ -653,13 +672,17 @@ describe('Wiki Site E2E', () => {
 				fs.mkdirSync(folder, { recursive: true });
 				fs.writeFileSync(path.join(folder, 'guide.md'), folder);
 			});
+
+			// Open the first, whose page can be read.
 			const { source } = await openFolder(vscode.Uri.file(path.join(base, 'wiki')));
 			assert.strictEqual(new TextDecoder().decode(await source.read('docs/guide.md')), docs);
 
+			// Replace the folder of the page with a link to the other one.
 			fs.rmSync(docs, { recursive: true });
 			// A junction needs no administrator rights on Windows; other systems ignore the type.
 			fs.symlinkSync(outside, docs, 'junction');
 
+			// The page is no longer read, since the link leads outside.
 			await assert.rejects(source.read('docs/guide.md'), /folder above it/);
 		} finally {
 			fs.rmSync(base, { recursive: true });
@@ -667,9 +690,11 @@ describe('Wiki Site E2E', () => {
 	});
 
 	it('copies the relative path of a page from the context menu', async () => {
+		// Find a page of the workspace.
 		const [readme] = await vscode.workspace.findFiles('README.md', null, 1);
 		assert.ok(readme, 'Expected the example README');
 
+		// Copy its path from the menu of the site.
 		await vscode.commands.executeCommand('workspace-wiki.site.copyPath', {
 			webviewSection: 'doc',
 			uri: readme.toString(),

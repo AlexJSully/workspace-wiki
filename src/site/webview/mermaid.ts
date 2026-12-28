@@ -307,6 +307,8 @@ function markFailed(block: HTMLElement, error: unknown): void {
 	block.classList.add('mermaid-failed');
 	const note = document.createElement('p');
 	note.className = 'mermaid-error';
-	note.textContent = `This diagram could not be drawn: ${error instanceof Error ? error.message : String(error)}`;
+	// Mermaid throws plain objects, or errors of its own frame, which are not an `Error` of this page.
+	const { message } = error as { message?: string };
+	note.textContent = `This diagram could not be drawn: ${message ?? String(error)}`;
 	block.after(note);
 }

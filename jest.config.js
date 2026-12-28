@@ -1,14 +1,13 @@
-module.exports = {
+/** The tests that need a browser page: the Wiki Site's webview, and the browser features added to jsdom for it. */
+const WEBVIEW_TESTS = ['<rootDir>/src/site/webview/**/*.test.ts', '<rootDir>/src/test/browserApis.test.ts'];
+
+/** Settings both projects share. */
+const shared = {
 	preset: 'ts-jest',
-	testEnvironment: 'node',
-	roots: ['<rootDir>/src'],
-	testMatch: ['<rootDir>/src/**/*.test.{ts,tsx}'],
 	testPathIgnorePatterns: [
 		'/node_modules/',
 		'.*\\.e2e\\.test\\.(ts|tsx)$', // Exclude E2E tests from Jest
 	],
-	setupFilesAfterEnv: ['<rootDir>/src/test/setupTests.ts'],
-	verbose: true,
 	clearMocks: true,
 	restoreMocks: true,
 	transform: {
@@ -36,6 +35,39 @@ module.exports = {
 		'^@utils/(.*)$': '<rootDir>/src/utils/$1',
 	},
 	moduleFileExtensions: ['ts', 'tsx', 'js', 'jsx', 'json'],
+};
+
+module.exports = {
+	projects: [
+		{
+			...shared,
+			displayName: 'node',
+			testEnvironment: 'node',
+			// The build script sits at the root, beside folders of build output and downloads of VS Code.
+			modulePathIgnorePatterns: ['<rootDir>/(out|dist|\\.vscode-test|\\.vscode-test-web)/'],
+			testMatch: ['<rootDir>/{src,scripts}/**/*.test.{ts,tsx}', '<rootDir>/*.test.ts'],
+			testPathIgnorePatterns: [
+				...shared.testPathIgnorePatterns,
+				'<rootDir>/src/site/webview/',
+				'<rootDir>/src/test/browserApis',
+			],
+			setupFilesAfterEnv: ['<rootDir>/src/test/setupTests.ts'],
+		},
+		{
+			...shared,
+			displayName: 'webview',
+			testEnvironment: 'jsdom',
+			roots: ['<rootDir>/src'],
+			testMatch: WEBVIEW_TESTS,
+			// The harness build does the same, since `vscode` is not a package that can be installed.
+			moduleNameMapper: {
+				...shared.moduleNameMapper,
+				'^vscode$': '<rootDir>/src/site/webview/harness/vscode.ts',
+			},
+			setupFilesAfterEnv: ['<rootDir>/src/test/browserApis.ts'],
+		},
+	],
+	verbose: true,
 	collectCoverageFrom: [
 		'src/**/*.{ts,tsx}',
 		'!src/**/*.d.ts',

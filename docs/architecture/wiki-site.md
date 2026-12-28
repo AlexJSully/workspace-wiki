@@ -14,7 +14,7 @@ The site has an extension-host half and a webview half, joined by the messages i
 | [`commands.ts`](../../src/site/commands.ts)                   | Extension host | Registers the right-click menu commands                                                                 |
 | [`pageContent.ts`](../../src/site/pageContent.ts)             | Extension host | Classifies a file and reads it through `workspace.fs`                                                   |
 | [`search.ts`](../../src/site/search.ts)                       | Extension host | `SearchIndex`, which reads document text once the tree is loaded and keeps it until the files change    |
-| [`searchDocs.ts`](../../src/site/searchDocs.ts)               | Both           | Ranking and snippets, free of the `vscode` module so the Cypress harness runs the same code             |
+| [`searchDocs.ts`](../../src/site/searchDocs.ts)               | Both           | Ranking and snippets, free of the `vscode` module                                                       |
 | [`links.ts`](../../src/site/links.ts)                         | Extension host | Resolves a link written in a page to a wiki page, a workspace file, or an external URL                  |
 | [`branding.ts`](../../src/site/branding.ts)                   | Extension host | Finds the logo for the header and tab                                                                   |
 | [`linkWarning.ts`](../../src/site/linkWarning.ts)             | Extension host | Asks before a link out of another source's wiki opens                                                   |
@@ -173,12 +173,13 @@ A link written in a page carries its raw `href` and the page it is on, and the c
 
 ## Accessibility
 
-The site targets [WCAG 2.2](https://www.w3.org/TR/WCAG22/) level AA. [`accessibility.cy.ts`](../../cypress/e2e/accessibility.cy.ts) and, for colour theme changes, [`branding-themes.cy.ts`](../../cypress/e2e/branding-themes.cy.ts) test the behaviours below.
+The site targets [WCAG 2.2](https://www.w3.org/TR/WCAG22/) level AA. [`accessibility.cy.ts`](../../cypress/e2e/accessibility.cy.ts) and, for colour theme changes, [`branding-themes.cy.ts`](../../cypress/e2e/branding-themes.cy.ts) test the behaviours below. [`theme-vision.cy.ts`](../../cypress/e2e/theme-vision.cy.ts) measures the contrast of every theme.
 
 - **Focus:** when what holds the focus is replaced, the focus moves to the title of what replaces it. A link to a heading moves it to that heading. Choosing a page or a search from the search box moves it to the title of what opens. [`moveFocus`](../../src/site/webview/dom.ts) does nothing while the reader is typing elsewhere in VS Code, so a save beside the site leaves the focus in the editor.
 - **Tab stops:** **Skip to content** is the first one. A code block or table is one only while it scrolls sideways, and a diagram only when it holds a link.
 - **Announcements:** one `role="status"` element says the page shown, the number of search results, and a page or image that could not be shown.
-- **Contrast:** the `vscode` theme mixes the text colour into muted text and into two syntax colours, because VS Code's light themes define those below 4.5:1.
+- **Contrast:** text reaches 4.5:1, and focus rings, the edge of the search field, icons, and marks reach 3:1. The `vscode` theme mixes the text colour into muted text, links, focus rings, the edge of the search field, and two syntax colours, because VS Code's default themes define some of those below these limits.
+- **Colour vision:** the current page has a bar beside it, the heading being read is bold, the selected suggestion is outlined, and search matches and links in text are underlined, so none relies on colour alone. `paper`, `slate`, and `lagoon` also reach the contrast above with protanopia, deuteranopia, tritanopia, and achromatopsia simulated. WCAG sets no such limit, and the colours VS Code supplies are held only to the contrast above.
 - **Zoom and narrow windows:** at 1100px and below, the outline moves above the page and stays closed until opened. At 760px and below, the navigation opens from a button.
 - **Display settings:** forced colours keep the marks for the current page, the selected suggestion, and external links. Reduced motion, from the operating system or from VS Code's `workbench.reduceMotion`, stops transitions and animated diagrams.
 - **Colour theme changes:** the site follows a VS Code theme change while it is open and draws the page's diagrams again in place when it switches between light and dark. The page itself is not rendered again, so the focus and scroll position stay.
@@ -280,6 +281,6 @@ sequenceDiagram
 
 ## Testing
 
-- Jest covers the host modules and the webview helpers beside each file, for example [`sitePanel.test.ts`](../../src/site/sitePanel.test.ts), [`siteTab.test.ts`](../../src/site/siteTab.test.ts), and [`helpers.test.ts`](../../src/site/webview/helpers.test.ts). Shared setup lives in [`src/test/site.ts`](../../src/test/site.ts).
+- Jest covers the host modules and the webview modules beside each file, for example [`sitePanel.test.ts`](../../src/site/sitePanel.test.ts), [`siteTab.test.ts`](../../src/site/siteTab.test.ts), and [`app.test.ts`](../../src/site/webview/app.test.ts). Shared setup lives in [`src/test/site.ts`](../../src/test/site.ts) for the host and [`src/test/browserApis.ts`](../../src/test/browserApis.ts) for the webview.
 - [`extension.e2e.test.ts`](../../src/extension.e2e.test.ts) and the [web suite](../../src/test/web/index.ts) open the site in desktop VS Code and in the browser host.
-- Cypress drives the webview itself through a standalone harness; see [Testing](../usage/testing.md#wiki-site-webview-tests-cypress).
+- Cypress drives the webview and its host through a standalone harness; see [Testing](../usage/testing.md#wiki-site-webview-tests-cypress).

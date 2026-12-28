@@ -1,22 +1,29 @@
 /**
- * Runs the Wiki Site webview on a page of its own, with a fake extension host, for Cypress.
+ * Runs the Wiki Site on a page of its own, for Cypress: the webview, and the extension's own host for it
+ * over the files in `fixtures.ts`. Only VS Code itself is stood in for, by `vscode.ts`.
  *
- * URL parameters choose what the fake host serves:
+ * URL parameters choose what the host serves:
  * - `fixture`: `default`, `noReadme`, or `empty`
  * - `theme`: a site theme (`vscode`, `paper`, `slate`, `lagoon`)
- * - `vscode`: the VS Code theme kind the page pretends to have (`light`, `dark`, `hc`, `hcLight`)
+ * - `vscode`: the VS Code theme kind the page pretends to have (`light`, `dark`, `hc`, `hcLight`), or
+ *   one of VS Code's default themes (`light2026`, `dark2026`)
  * - `customCss=1`: load the fixture user stylesheet
  * - `logo=0`: send no logo
  * - `shortcut=0`: turn the `/` shortcut off, as the setting does
  * - `page`: a workspace-relative path to open on, as "Open in Wiki Site" does
  * - `source=repository`: pretend the site shows a GitHub repository, under the image policy it gets
- * - `stream=1`: start with no tree, and answer a search only with `searchPending`; the spec sends the rest
+ * - `stream=1`: never finish the search for documents, so the tree stays empty and a search unanswered; the
+ *   spec sends the rest
  */
-import type { HostToView, SearchResult, SiteRoute, SiteTheme, ViewToHost } from '@site/protocol';
-import { searchDocs } from '@site/searchDocs';
+import type { HostToView, ViewToHost } from '@site/protocol';
+import { WikiSiteManager } from '@site/sitePanel';
+import { createListedWorkspace } from '@sources/listedWorkspace';
+import { WikiTreeSource } from '@tree/wikiTreeSource';
+import type { WorkspaceLike } from '@types';
 import { startApp } from '../app';
-import type { HostBridge } from '../bridge';
-import { TREES, pages } from './fixtures';
+import { createVscodeBridge } from '../bridge';
+import { files } from './fixtures';
+import * as vscode from './vscode';
 
 /** What specs reach through `window.__harness`. */
 interface Harness {
@@ -39,158 +46,89 @@ declare global {
 }
 
 const params = new URLSearchParams(location.search);
-/** The classes VS Code puts on a webview's body for each theme kind. */
+/** The classes VS Code puts on a webview's body for each theme kind, and one of our own that picks a default theme's colours. */
 const THEME_CLASSES: Record<string, string[]> = {
 	light: ['vscode-light'],
 	dark: ['vscode-dark'],
+	light2026: ['vscode-light', 'light-2026'],
+	dark2026: ['vscode-dark', 'dark-2026'],
 	hc: ['vscode-high-contrast'],
 	hcLight: ['vscode-high-contrast-light', 'vscode-high-contrast'],
 };
 document.body.classList.add(...(THEME_CLASSES[params.get('vscode') ?? 'light'] ?? THEME_CLASSES.light));
 
-const tree = (TREES[params.get('fixture') ?? 'default'] ?? TREES.default)();
-const repository = params.get('source') === 'repository';
-const pageData = pages(location.origin, repository);
-if (repository) {
+/** Whether the site shows a GitHub repository rather than the workspace. */
+const isRepository = params.get('source') === 'repository';
+if (isRepository) {
 	// Added to the page's own policy, so an image must pass both.
 	const policy = document.createElement('meta');
 	policy.httpEquiv = 'Content-Security-Policy';
 	policy.content = 'img-src blob:';
 	document.head.append(policy);
 }
-const ROOT = 'file:///workspace-root';
-const streaming = params.get('stream') === '1';
 
-const posted: ViewToHost[] = [];
-const listeners = new Set<(message: HostToView) => void>();
-let state: unknown;
+const ROOT = vscode.Uri.parse('file:///workspace-root');
+/** Whether the search for documents never ends. */
+const isStreaming = params.get('stream') === '1';
 
-/** Hands a message to the webview asynchronously, as `postMessage` does. */
-function deliver(message: HostToView): void {
-	queueMicrotask(() => listeners.forEach((listener) => listener(message)));
-}
-
-/** Resolves a relative link the way the extension does, for the fixture's flat set of pages. */
-function resolve(href: string, fromUri: string): { uri: string; fragment?: string } | undefined {
-	const [pathPart, fragment] = href.split('#');
-	const fromDir = fromUri.slice(ROOT.length, fromUri.lastIndexOf('/'));
-	const segments: string[] = [];
-	for (const segment of `${fromDir}/${pathPart}`.split('/')) {
-		if (segment === '..') {
-			segments.pop();
-		} else if (segment && segment !== '.') {
-			segments.push(segment);
-		}
+/** Builds the workspace the extension reads, whose files are the fixture's. */
+function createWorkspace(): WorkspaceLike {
+	const held = files(params.get('fixture') ?? 'default', isRepository);
+	if (params.get('logo') === '0') {
+		held.delete('logo.svg');
 	}
-	const uri = `${ROOT}/${segments.join('/')}`;
-	if (pageData.has(uri)) {
-		return { uri, fragment };
+
+	const listing = { files: new Map([...held.keys()].map((path) => [path, undefined])) };
+	const listed = createListedWorkspace(
+		{
+			name: 'acme/docs@main',
+			repository: true,
+			root: ROOT,
+			list: async () => listing,
+			read: async (path) => new TextEncoder().encode(held.get(path)),
+		},
+		listing,
+	);
+	return {
+		...listed,
+		...(!isRepository && { external: undefined }),
+		...(isStreaming && { findFiles: () => new Promise(() => {}) }),
+	};
+}
+
+/** Opens the site as the extension does, then loads the webview of its tab in this page. */
+async function openSite(root: HTMLElement): Promise<void> {
+	Object.assign(vscode.settings, {
+		includeGlobs: ['*.html', 'src/*'],
+		'site.theme': params.get('theme') ?? undefined,
+		'site.customCss': params.get('customCss') === '1' ? ['custom.css'] : undefined,
+		'site.searchShortcut': params.get('shortcut') !== '0',
+	});
+	const workspace = createWorkspace();
+	const { asRelativePath, fs } = workspace;
+	Object.assign(vscode.workspace, { asRelativePath, fs });
+
+	const source = new WikiTreeSource(workspace);
+	if (!isStreaming) {
+		await source.load();
 	}
-	const landing = [...pageData.keys()].find((key) => key === `${uri}/README.md` || key === `${uri}/index.md`);
-	return landing ? { uri: landing, fragment } : undefined;
+	const page = params.get('page');
+	const manager = new WikiSiteManager(vscode.Uri.parse('file:///extension'), workspace, source);
+	manager.open(page ? vscode.Uri.joinPath(ROOT, page) : undefined);
+
+	const [panel] = vscode.panels;
+	window.__harness = {
+		deliver: (message) => void panel.webview.postMessage(message),
+		getPosted: () => [...panel.posted],
+		clearPosted: () => {
+			panel.posted.length = 0;
+		},
+		getState: () => panel.api.getState(),
+	};
+	startApp(root, createVscodeBridge(panel.api), { mermaidSrc: root.dataset.mermaidSrc, nonce: 'harness' });
 }
-
-/** Answers a search with the extension's own ranking over the fixture pages. */
-function search(query: string): SearchResult[] {
-	const docs = [...pageData.values()].map((page) => ({
-		uri: page.uri,
-		title: page.title,
-		path: page.path,
-		text: page.content ?? '',
-	}));
-	return searchDocs(docs, query);
-}
-
-/** The image the fake repository holds. */
-const DIAGRAM = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20"/></svg>';
-
-/** Plays the extension host's part for one webview message. */
-function handle(message: ViewToHost): void {
-	switch (message.type) {
-		case 'ready': {
-			const theme = (params.get('theme') ?? 'vscode') as SiteTheme;
-			const startPage = params.get('page');
-			const route: SiteRoute | undefined = startPage ? { kind: 'page', uri: `${ROOT}/${startPage}` } : undefined;
-			deliver({
-				type: 'init',
-				site: {
-					name: repository ? 'acme/docs@main' : 'Atlas',
-					theme,
-					customCss: params.get('customCss') === '1' ? [`${location.origin}/fixtures/custom.css`] : [],
-					searchShortcut: params.get('shortcut') !== '0',
-					...(params.get('logo') !== '0' &&
-						!repository && { logoSrc: `${location.origin}/fixtures/logo.svg` }),
-					...(repository && { external: { id: ROOT, repository } }),
-				},
-				tree: streaming ? [] : tree,
-				complete: !streaming,
-				route,
-			});
-			return;
-		}
-		case 'navigate': {
-			const page = pageData.get(message.uri);
-			deliver(
-				page
-					? { type: 'page', page, fragment: message.fragment }
-					: { type: 'pageError', uri: message.uri, message: 'This page is not part of the wiki.' },
-			);
-			return;
-		}
-		case 'openLink': {
-			const target = message.newTab ? undefined : resolve(message.href, message.fromUri);
-			if (target) {
-				deliver({ type: 'goto', ...target, fromUri: message.fromUri });
-			}
-			return;
-		}
-		case 'loadMedia':
-			for (const src of message.sources) {
-				const answer = { type: 'media', uri: message.uri, src } as const;
-				deliver(
-					src.endsWith('diagram.svg')
-						? { ...answer, data: new TextEncoder().encode(DIAGRAM), mimeType: 'image/svg+xml' }
-						: { ...answer, error: 'It was not found.' },
-				);
-			}
-			return;
-		case 'search':
-			deliver(
-				streaming
-					? { type: 'searchPending', query: message.query }
-					: { type: 'searchResults', query: message.query, results: search(message.query) },
-			);
-			return;
-		default:
-			return;
-	}
-}
-
-const bridge: HostBridge = {
-	post(message) {
-		posted.push(message);
-		handle(message);
-	},
-	subscribe(listener) {
-		listeners.add(listener);
-		return () => listeners.delete(listener);
-	},
-	getState: () => state,
-	setState(next) {
-		state = next;
-	},
-};
-
-window.__harness = {
-	deliver,
-	getPosted: () => [...posted],
-	clearPosted: () => {
-		posted.length = 0;
-	},
-	getState: () => state,
-};
 
 const root = document.getElementById('app');
 if (root) {
-	startApp(root, bridge, { mermaidSrc: root.dataset.mermaidSrc, nonce: 'harness' });
+	void openSite(root);
 }

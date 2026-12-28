@@ -18,8 +18,13 @@
 	/* Part text colour, since a theme's own is chosen for its background and not for code blocks. */
 	--wiki-muted: color-mix(in srgb, var(--vscode-descriptionForeground, #59636e) 85%, var(--wiki-fg));
 	--wiki-border: var(--vscode-panel-border, var(--vscode-widget-border, rgba(128, 128, 128, 0.35)));
-	--wiki-accent: var(--vscode-textLink-foreground, #0969da);
-	--wiki-accent-strong: var(--vscode-textLink-activeForeground, var(--wiki-accent));
+	/* Part text colour, since Light 2026 gives its links too little contrast on a code background. */
+	--wiki-accent: color-mix(in srgb, var(--vscode-textLink-foreground, #0969da) 90%, var(--wiki-fg));
+	--wiki-accent-strong: color-mix(
+		in srgb,
+		var(--vscode-textLink-activeForeground, var(--vscode-textLink-foreground, #0969da)) 90%,
+		var(--wiki-fg)
+	);
 	--wiki-header-bg: var(--vscode-sideBar-background, var(--wiki-bg));
 	--wiki-header-fg: var(--vscode-sideBarTitle-foreground, var(--wiki-fg));
 	--wiki-nav-bg: var(--vscode-sideBar-background, var(--wiki-bg));
@@ -29,8 +34,9 @@
 	--wiki-nav-hover-bg: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.12));
 	--wiki-input-bg: var(--vscode-input-background, var(--wiki-bg));
 	--wiki-input-fg: var(--vscode-input-foreground, var(--wiki-fg));
-	--wiki-input-border: var(--vscode-input-border, var(--wiki-border));
-	--wiki-focus: var(--vscode-focusBorder, var(--wiki-accent));
+	/* Both part text colour, since the default themes' own fall short of the 3:1 contrast an edge or a ring needs. */
+	--wiki-input-border: color-mix(in srgb, var(--vscode-input-border, var(--wiki-border)) 50%, var(--wiki-input-fg));
+	--wiki-focus: color-mix(in srgb, var(--vscode-focusBorder, var(--wiki-accent)) 85%, var(--wiki-fg));
 	--wiki-header-focus: var(--wiki-focus);
 	--wiki-code-bg: var(--vscode-textCodeBlock-background, rgba(128, 128, 128, 0.12));
 	--wiki-button-bg: var(--vscode-button-background, var(--wiki-accent));
@@ -69,7 +75,7 @@
 	--wiki-fg: #1f2933;
 	--wiki-muted: #5b6876;
 	--wiki-border: #dde3ea;
-	--wiki-accent: #1a5fd0;
+	--wiki-accent: #1959c4;
 	--wiki-accent-strong: #134aa6;
 	--wiki-header-bg: #ffffff;
 	--wiki-header-fg: #1f2933;
@@ -81,9 +87,9 @@
 	--wiki-input-bg: #f1f4f8;
 	--wiki-input-fg: #1f2933;
 	--wiki-input-border: #7f8b99;
-	--wiki-focus: #1a5fd0;
+	--wiki-focus: #1959c4;
 	--wiki-code-bg: #f3f5f8;
-	--wiki-button-bg: #1a5fd0;
+	--wiki-button-bg: #1959c4;
 	--wiki-button-fg: #ffffff;
 	--wiki-button-hover-bg: #134aa6;
 	--wiki-quiet-bg: #eef2f7;
@@ -91,7 +97,7 @@
 	--wiki-mark-bg: #fde68a;
 	--wiki-shadow: rgba(31, 41, 51, 0.14);
 	--wiki-tok-keyword: #a3236b;
-	--wiki-tok-string: #1a7f37;
+	--wiki-tok-string: #197a35;
 	--wiki-tok-number: #0b5cad;
 	--wiki-tok-comment: #626e7c;
 	--wiki-tok-title: #6639ba;
@@ -123,7 +129,7 @@
 	--wiki-code-bg: #151c24;
 	--wiki-button-bg: #2f6fb8;
 	--wiki-button-fg: #ffffff;
-	--wiki-button-hover-bg: #3375c0;
+	--wiki-button-hover-bg: #2a64a6;
 	--wiki-quiet-bg: #1c2530;
 	--wiki-quiet-fg: #d8dee6;
 	--wiki-mark-bg: rgba(250, 204, 21, 0.32);
@@ -145,7 +151,7 @@
 	--wiki-fg: #1d2b2a;
 	--wiki-muted: #546664;
 	--wiki-border: #d6e3e1;
-	--wiki-accent: #0f7a6c;
+	--wiki-accent: #0e7265;
 	--wiki-accent-strong: #0a5c51;
 	--wiki-header-bg: #2f7d73;
 	--wiki-header-fg: #ffffff;
@@ -157,10 +163,10 @@
 	--wiki-input-bg: #ffffff;
 	--wiki-input-fg: #1d2b2a;
 	--wiki-input-border: #ffffff;
-	--wiki-focus: #0f7a6c;
+	--wiki-focus: #0e7265;
 	--wiki-header-focus: #ffffff;
 	--wiki-code-bg: #f1f6f5;
-	--wiki-button-bg: #0f7a6c;
+	--wiki-button-bg: #0e7265;
 	--wiki-button-fg: #ffffff;
 	--wiki-button-hover-bg: #0a5c51;
 	--wiki-quiet-bg: #e8f2f0;
@@ -553,12 +559,6 @@ body {
 	background: var(--wiki-accent);
 }
 
-@media not (forced-colors: active) {
-	.nav-list:not(.nav-group) > .nav-item > .nav-link[aria-current='page']::before {
-		display: none;
-	}
-}
-
 .chevron {
 	flex: none;
 	margin-left: auto;
@@ -892,7 +892,7 @@ body {
 		64.1% 27.1%,
 		37.5% 27.1%
 	);
-	opacity: 0.7;
+	opacity: 0.85;
 }
 
 .target-flash {
@@ -1176,6 +1176,9 @@ pre.mermaid iframe {
 	border-radius: 0.2rem;
 	background: var(--wiki-mark-bg);
 	color: inherit;
+	/* The background is too faint to mark a match on its own. */
+	text-decoration: underline;
+	text-underline-offset: 0.18em;
 }
 
 /* ---------- Narrow layouts ---------- */

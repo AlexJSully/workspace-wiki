@@ -73,6 +73,8 @@ This guide enables AI coding agents to be immediately productive in the Workspac
 - Use `npm run test:extension` for integration/e2e tests (via `vscode-test`).
 - Use `npm run watch-tests` for live test compilation.
 - Changes to the Wiki Site webview (`src/site/webview/`) also need Cypress specs in `cypress/e2e/`, run with `npm run test:cypress` against the harness in `src/site/webview/harness/`. See `docs/usage/testing.md`.
+- Each webview module also has a unit test beside it, which Jest runs in jsdom. Use the stand-ins in `src/test/browserApis.ts` for browser features jsdom leaves out.
+- In an e2e test with more than one group of steps, put a one-sentence comment above each group that says what the reader or the host does, or what is checked and why.
 - Test files must match `**.test.ts` (unit) and `**.e2e.test.ts` (e2e) and sit beside the file they test (e.g. `src/utils/textUtils.test.ts`). The `src/test/` directory holds only shared testing utilities (`mocks.ts`, `setupTests.ts`).
 
 **CRITICAL - Test Preservation:**
