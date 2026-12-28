@@ -1,5 +1,5 @@
 import { WorkspaceLike } from '@types';
-import { getFileName, matchesGlobPattern, normalizePath, toSearchGlob } from '@utils';
+import { matchesGlobPattern, normalizePath, toSearchGlob } from '@utils';
 import * as vscode from 'vscode';
 import { buildIgnoreIndex } from './gitignore';
 
@@ -99,6 +99,7 @@ export function buildPatterns(supportedExtensions: string[], includeGlobs: strin
 /**
  * Joins the patterns that name a file at any depth into one, since each search walks the whole workspace.
  * A pattern with a folder or other glob characters stays on its own, so a malformed one affects no other.
+ * The group holds whole patterns, which `createListedWorkspace` splits however many there are.
  *
  * @param patterns The patterns from {@link buildPatterns}
  * @returns The searches to make, each with the patterns it stands for
@@ -109,10 +110,9 @@ function joinPatterns(patterns: string[]): { search: string; patterns: string[] 
 		return patterns.map((pattern) => ({ search: pattern, patterns: [pattern] }));
 	}
 
-	const names = joined.map((pattern) => pattern.replace(NAME_PATTERN, '$1'));
 	const alone = patterns.filter((pattern) => !NAME_PATTERN.test(pattern));
 	return [
-		{ search: `**/{${names.join(',')}}`, patterns: joined },
+		{ search: `{${joined.join(',')}}`, patterns: joined },
 		...alone.map((pattern) => ({ search: pattern, patterns: [pattern] })),
 	];
 }
@@ -129,7 +129,8 @@ function patternOf(uri: vscode.Uri, patterns: string[]): string {
 		return patterns[0];
 	}
 
-	const fileName = getFileName(uri.path).toLowerCase();
+	// Only `/` separates a URI's path; a backslash is part of the name.
+	const fileName = (uri.path.split('/').pop() ?? '').toLowerCase();
 	const matches = (pattern: string): boolean => {
 		const name = pattern.replace(NAME_PATTERN, '$1').toLowerCase();
 		return name.startsWith('*') ? fileName.endsWith(name.slice(1)) : fileName === name;

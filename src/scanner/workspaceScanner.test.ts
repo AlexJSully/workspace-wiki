@@ -1,3 +1,4 @@
+import { createListedWorkspace } from '../sources/listedWorkspace';
 import { createMockUri, createMockWorkspace } from '../test/mocks';
 import { scanWorkspaceDocs } from './workspaceScanner';
 
@@ -148,12 +149,12 @@ describe('workspaceScanner', () => {
 				{
 					description: 'every extension and README at once',
 					config: {},
-					expected: ['**/{*.md,*.markdown,*.mdx,*.txt,README,readme}'],
+					expected: ['{**/*.md,**/*.markdown,**/*.mdx,**/*.txt,**/README,**/readme}'],
 				},
 				{
 					description: 'a file name to include with them',
 					config: { supportedExtensions: ['txt'], includeGlobs: ['doc.go'] },
-					expected: ['**/{*.txt,doc.go}'],
+					expected: ['{**/*.txt,**/doc.go}'],
 				},
 				{
 					description: 'one extension by its own pattern',
@@ -163,7 +164,7 @@ describe('workspaceScanner', () => {
 				{
 					description: 'patterns with a folder or glob characters on their own',
 					config: { supportedExtensions: ['txt', 'rst', '{a'], includeGlobs: ['docs/*.adoc', '*.{x,y}'] },
-					expected: ['**/{*.txt,*.rst}', '**/*.{a', 'docs/*.adoc', '**/*.{x,y}'],
+					expected: ['{**/*.txt,**/*.rst}', '**/*.{a', 'docs/*.adoc', '**/*.{x,y}'],
 				},
 			])('should search for $description', async ({ config, expected }) => {
 				expect(await captureSearches(config)).toEqual(expected);
@@ -191,6 +192,29 @@ describe('workspaceScanner', () => {
 					'docs/x.adoc',
 					'doc.go',
 				]);
+			});
+
+			it('should find the files of another source when there are more patterns than one glob may expand to', async () => {
+				const root = createMockUri('/elsewhere/docs-folder');
+				const listing = { files: new Map([['guide.md', undefined]]) };
+				const read = async () => new Uint8Array();
+				const { findFiles } = createListedWorkspace(
+					{ name: 'docs-folder', repository: false, root, list: async () => listing, read },
+					listing,
+				);
+				const includeGlobs = Array.from({ length: 1001 }, (_, index) => `file-${index}.go`);
+				const workspace = { ...createMockWorkspace({ includeGlobs }), findFiles };
+
+				const result = await scanWorkspaceDocs(workspace);
+
+				expect(result.map((uri) => uri.path)).toEqual(['/elsewhere/docs-folder/guide.md']);
+			});
+
+			it('should keep an included file whose name holds a backslash before README', async () => {
+				const uri = createMockUri('vscode-vfs://host/workspace-root/notes%5CREADME');
+				const workspace = createMockWorkspace({ includeGlobs: ['*README'] }, { files: [uri] });
+
+				expect(await scanWorkspaceDocs(workspace)).toEqual([uri]);
 			});
 		});
 

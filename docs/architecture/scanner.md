@@ -8,7 +8,7 @@ The Scanner/Indexer is implemented in [`src/scanner/workspaceScanner.ts`](../../
 
 ## How It Works
 
-- Uses `workspace.findFiles` to locate files matching supported extensions (for example `.md`, `.markdown`, `.mdx`, `.txt`). Each search walks the whole workspace, so the patterns that are only a file name or an ending are joined into one, such as `**/{*.md,*.markdown,README,readme}`. A pattern with a folder or other glob characters is searched on its own, in parallel, so a malformed one affects no other.
+- Uses `workspace.findFiles` to locate files matching supported extensions (for example `.md`, `.markdown`, `.mdx`, `.txt`). Each search walks the whole workspace, so the patterns that are only a file name or an ending are joined into one, such as `{**/*.md,**/*.markdown,**/README,**/readme}`. A pattern with a folder or other glob characters is searched on its own, in parallel, so a malformed one affects no other.
 - Puts the files back in the order of the patterns, which decides between equal titles in the tree.
 - Tests every filter against the path below the workspace folder, so the folders a workspace sits in never hide its files.
 - Searches each `includeGlobs` pattern as well, so a file can be included by name (`doc.go`) without its extension being supported. A pattern containing no `/` is prefixed with `**/` by `toSearchGlob` from [`fileUtils.ts`](../../src/utils/fileUtils.ts), because `findFiles` would otherwise anchor it to the workspace root.
@@ -67,7 +67,7 @@ const patterns = [
 	...includeGlobs.map(toSearchGlob),
 ];
 // With includeGlobs set to ['doc.go', 'docs/**/*.adoc'], two searches cover them all
-const searches = ['**/{*.md,*.markdown,*.mdx,*.txt,README,readme,doc.go}', 'docs/**/*.adoc'];
+const searches = ['{**/*.md,**/*.markdown,**/*.mdx,**/*.txt,**/README,**/readme,**/doc.go}', 'docs/**/*.adoc'];
 await Promise.all(searches.map((search) => workspace.findFiles(search, '{**/node_modules/**,**/.git/**}')));
 ```
 
