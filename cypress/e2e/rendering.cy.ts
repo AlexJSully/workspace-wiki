@@ -1,3 +1,16 @@
+import { pages } from '../../src/site/webview/harness/fixtures';
+
+/**
+ * Replaces the shown page with one holding only the given diagrams.
+ *
+ * @param diagrams The source of each diagram
+ */
+function showDiagrams(diagrams: string[]): void {
+	const readme = pages('http://localhost:5179').get('file:///workspace-root/README.md')!;
+	const content = `# Atlas Docs\n\n${diagrams.map((source) => `\`\`\`mermaid\n${source}\n\`\`\``).join('\n\n')}\n`;
+	cy.hostSends({ type: 'page', page: { ...readme, content } });
+}
+
 describe('Rendering', () => {
 	it('renders Markdown with its own H1 as the title, tables, and inline code', () => {
 		cy.openSite();
@@ -42,33 +55,67 @@ describe('Rendering', () => {
 
 	it('draws Mermaid diagrams', () => {
 		cy.openSite({ page: 'docs/architecture.md' });
-		cy.get('pre.mermaid.mermaid-rendered svg', { timeout: 15000 }).should('exist');
-		cy.get('pre.mermaid svg').should('contain.text', 'Scanner');
+		cy.diagram().find('svg').should('contain.text', 'Scanner').and('be.visible');
 		cy.get('#data-flow').scrollIntoView();
 		cy.screenshot('architecture-page', { capture: 'viewport' });
 	});
 
-	it('adds no style rule a diagram writes, so a page cannot read the paths in its links', () => {
-		const rule = '.label:is(body *){outline:7px solid red}';
-		const directives = [{ themeCSS: rule }, { fontFamily: `x;${rule}` }, { altFontFamily: `x;${rule}` }];
-		const diagrams = directives.map(
-			(directive) => `\`\`\`mermaid\n%%{init: ${JSON.stringify(directive)}}%%\nflowchart LR\n  A --> B\n\`\`\``,
-		);
+	it('keeps the CSS a diagram writes inside it, so a page cannot read the paths in its links', () => {
+		const load =
+			'outline:7px solid red!important;background:url(https://leak.example/a);mask-image:url(https://leak.example/b)';
+		const rule = `:is(body:has(a[data-uri]) *){${load}}`;
+		const nested = { axisColor: `red} ${rule} .y{color:red`, startByteColor: `red} ${rule} .y{color:red` };
+		const directive = (config: object) => `%%{init: ${JSON.stringify(config)}}%%\n`;
+		const diagrams = [
+			`${directive({ themeCSS: `.label${rule}` })}flowchart LR\n  A --> B`,
+			`${directive({ fontFamily: `x;} ${rule} .y{color:red` })}flowchart LR\n  A --> B`,
+			`${directive({ themeVariables: { radar: nested } })}radar-beta\n  axis A, B, C\n  curve a{1,2,3}`,
+			`${directive({ themeVariables: { packet: nested } })}packet-beta\n  0-15: "a"`,
+			`flowchart LR\n  A["hi <style>body:has(a[data-uri]) *{${load}}</style>"] --> B`,
+			`stateDiagram-v2\n  state "long" as s1\n  s1 --> s2\n  classDef evil fill:red;; ${rule}\n  class s1 evil`,
+		];
+		cy.intercept('https://leak.example/**', { statusCode: 204 }).as('leak');
 		cy.openSite();
-		cy.hostSends({
-			type: 'page',
-			page: {
-				uri: 'file:///workspace-root/README.md',
-				title: 'Atlas Docs',
-				path: 'README.md',
-				kind: 'markdown',
-				content: `# Atlas Docs\n\n${diagrams.join('\n\n')}\n`,
-				resourceBase: 'http://localhost:5179/fixtures',
-				rootBase: 'http://localhost:5179/fixtures',
-			},
+		showDiagrams(diagrams);
+
+		cy.get('pre.mermaid.mermaid-rendered', { timeout: 15000 }).should('have.length', diagrams.length);
+		cy.get('a[data-uri]').first().should('not.have.css', 'outline-width', '7px');
+		// Sent after any request the diagrams made, so theirs have arrived once it has.
+		cy.window().then((win) => {
+			new win.Image().src = 'https://leak.example/last';
 		});
-		cy.get('pre.mermaid.mermaid-rendered', { timeout: 15000 }).should('have.length', directives.length);
-		cy.get('pre.mermaid svg style').each(($style) => expect($style.text()).not.to.contain('7px'));
+		cy.wait('@leak').its('request.url').should('equal', 'https://leak.example/last');
+		cy.get('@leak.all').should('have.length', 1);
+	});
+
+	it('lets a diagram choose its colours but not how its labels are sanitized', () => {
+		const config = {
+			theme: 'base',
+			themeVariables: { primaryColor: '#ff0000' },
+			dompurifyConfig: { ALLOW_DATA_ATTR: true },
+		};
+		cy.openSite();
+		showDiagrams([
+			`%%{init: ${JSON.stringify(config)}}%%\nflowchart LR\n  A["<b class='spoof' data-uri='file:///x'>Spoof</b>"]`,
+		]);
+
+		cy.diagram().find('.node rect').should('have.css', 'fill', 'rgb(255, 0, 0)');
+		cy.diagram().find('.spoof').should('have.text', 'Spoof').and('not.have.attr', 'data-uri');
+	});
+
+	it('sends the clicks, shortcuts, and right-clicks made on a diagram to the site', () => {
+		cy.openSite();
+		showDiagrams(['flowchart LR\n  A[Scanner] --> B\n  click A href "https://example.com/scanner"']);
+		cy.document().then((doc) => doc.addEventListener('contextmenu', cy.stub().as('contextmenu')));
+
+		cy.diagram().find('a').click();
+		cy.hostReceived('openExternal').should('deep.equal', [
+			{ type: 'openExternal', url: 'https://example.com/scanner', integrated: false },
+		]);
+		cy.diagram().find('svg').rightclick();
+		cy.get('@contextmenu').should('have.been.calledOnce');
+		cy.diagram().find('svg').trigger('keydown', { key: '/' });
+		cy.get(byTestId('search-input')).should('have.focus');
 	});
 
 	it('loads relative and root-relative images from the workspace', () => {
@@ -97,11 +144,7 @@ describe('Rendering', () => {
 		cy.openSite({ page: 'docs/architecture.md' });
 		cy.get('#inline-html').should('contain.html', '<strong>HTML</strong>');
 		cy.get(`${byTestId('page-body')} script`).should('not.exist');
-		// Mermaid's own diagrams carry a <style> inside their SVG; none may come from the document.
-		cy.get(byTestId('page-body'))
-			.find('style')
-			.filter((_, element) => !element.closest('svg'))
-			.should('have.length', 0);
+		cy.get(`${byTestId('page-body')} style`).should('not.exist');
 		cy.get('img[alt="broken"]').should('not.have.attr', 'onerror');
 		cy.get('body').should('be.visible');
 		cy.window().should((win) => expect(Reflect.get(win, '__xss')).to.equal(undefined));

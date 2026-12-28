@@ -25,13 +25,13 @@ The site has an extension-host half and a webview half, joined by the messages i
 | [`webview/views.ts`](../../src/site/webview/views.ts)         | Webview        | The page body, the open buttons, and the landing, results, message, and loading views                   |
 | [`webview/render.ts`](../../src/site/webview/render.ts)       | Webview        | Renders Markdown with markdown-it, sanitizes with DOMPurify, highlights with highlight.js               |
 | [`webview/pageMedia.ts`](../../src/site/webview/pageMedia.ts) | Webview        | Placeholders, the warning bar, and the loaded images of another source's pages                          |
-| [`webview/mermaid.ts`](../../src/site/webview/mermaid.ts)     | Webview        | Loads Mermaid on the first page that has a diagram, and stops drawing when the page is replaced         |
+| [`webview/mermaid.ts`](../../src/site/webview/mermaid.ts)     | Webview        | Draws diagrams in frames, from the first page that has one, and stops when the page is replaced         |
 | [`webview/helpers.ts`](../../src/site/webview/helpers.ts)     | Webview        | DOM-free logic: link classification, slugs, image paths, history, suggestions                           |
 | [`webview/site.css`](../../src/site/webview/site.css)         | Webview        | Layout and the four themes                                                                              |
 
 The tree comes from the [`WikiTreeSource`](../../src/tree/wikiTreeSource.ts) the sidebar's [`WorkspaceWikiTreeProvider`](../../src/tree/treeProvider.ts) also uses, so both list the same documents, in the same order, under the same titles.
 
-[`esbuild.js`](../../esbuild.js) builds the webview into `dist/webview/`: `site.js`, `site.css`, and a copy of Mermaid's browser bundle as `mermaid.js`, which loads only on pages with a diagram. A production build also writes `dist/THIRD_PARTY_NOTICES.txt`, the licence of every package bundled into the extension and webview, taken from the build's metafile.
+[`esbuild.js`](../../esbuild.js) builds the webview into `dist/webview/`: `site.js`, `site.css`, and `mermaid.js`, a script that holds Mermaid's browser bundle as text and loads only on pages with a diagram. A production build also writes `dist/THIRD_PARTY_NOTICES.txt`, the licence of every package bundled into the extension and webview, taken from the build's metafile.
 
 ## Opening the site
 
@@ -217,7 +217,8 @@ Page content comes from the workspace and is not trusted, so the webview is trea
 - `localResourceRoots` is the extension's `dist/webview` and `media` folders plus the workspace folders.
 - [Pages from another source](#pages-from-another-source) have a narrower policy and further checks.
 - Markdown and HTML pass through DOMPurify, which removes scripts, event handlers, and `javascript:` URLs; `<style>`, `<form>`, `<iframe>`, `<object>`, `<embed>`, `<base>`, `<meta>`, and `<link>` are removed as well. Every `data-*` attribute a document writes is removed, so a page cannot set the `data-vscode-context` a right-click command acts on or the `data-uri` a click follows.
-- Mermaid runs with `securityLevel: 'strict'`, and a diagram cannot set `themeCSS`, `fontFamily`, or `altFontFamily`, which Mermaid writes into the page as CSS.
+- A diagram can write CSS, through its theme, its classes, or a label. [`mermaid.ts`](../../src/site/webview/mermaid.ts) runs Mermaid in a hidden frame and shows each drawing in a sandboxed frame that cannot run scripts, so that CSS cannot match the local paths in the page's links and send them to a website.
+- Mermaid runs with `securityLevel: 'strict'`, and a diagram cannot set `themeCSS`, `fontFamily`, `altFontFamily`, or `dompurifyConfig`.
 - The host type-checks every webview message with `parseViewMessage` and every right-click context with `parseSiteContext`, both in [`messages.ts`](../../src/site/messages.ts).
 - [`WikiSiteManager`](../../src/site/sitePanel.ts) serves two kinds of page: those in the wiki tree, and those inside a workspace folder that a command or the README lookup opened while the tree was loading, until a refresh has reloaded the tree. A URI the webview names is added to them only when it is already in the part of the tree loaded so far.
 - Links are followed only from a served page, and right-clicks on a page act only on a served page. A link to any other file opens only when the file is inside a workspace folder after `.` and `..` segments resolve.

@@ -155,20 +155,32 @@ describe('fileUtils', () => {
 			expect(expandBraces(pattern)).toEqual(expected);
 		});
 
-		it('leaves a pattern spelling out more than a thousand alternatives as written', () => {
+		it('leaves a pattern spelling out more than a thousand alternatives as written, with a warning', () => {
+			const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
 			const thousand = `{${Array.from({ length: 1000 }, (_, i) => i).join(',')}}`;
 
 			expect(expandBraces(thousand)).toHaveLength(1000);
 			expect(expandBraces(`{x,${thousand}}`)).toEqual([`{x,${thousand}}`]);
 			expect(expandBraces(`{${','.repeat(200_000)}}`)).toHaveLength(1);
 			expect(expandBraces('{a,b}'.repeat(16))).toEqual(['{a,b}'.repeat(16)]);
+
+			expect(warn).toHaveBeenCalledTimes(3);
+			expect(warn).toHaveBeenLastCalledWith(expect.stringContaining('{a,b}{a,b}'));
+			warn.mockRestore();
 		});
 
-		it('leaves a pattern as written when its groups name one alternative but take too long to unwrap', () => {
+		it('leaves a pattern as written when unwrapping it reads too many characters', () => {
+			const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
 			const nested = `${'{'.repeat(20_000)}a${'}'.repeat(20_000)}`;
+			const longTail = `{${','.repeat(500)}}${'*a'.repeat(480)}`;
 
 			expect(expandBraces('{{{a}}}')).toEqual(['a']);
 			expect(expandBraces(nested)).toEqual([nested]);
+			expect(expandBraces(longTail)).toEqual([longTail]);
+
+			expect(warn).toHaveBeenCalledTimes(2);
+			expect(warn.mock.calls[0][0].length).toBeLessThan(300);
+			warn.mockRestore();
 		});
 	});
 
@@ -242,6 +254,11 @@ describe('fileUtils', () => {
 		test.each([
 			{ kind: 'asterisks', path: `/${'a'.repeat(120)}.md`, pattern: `**/${'*a'.repeat(6)}b` },
 			{ kind: 'double asterisks', path: `/${'a/'.repeat(60)}c`, pattern: `${'**/a/'.repeat(8)}b` },
+			{
+				kind: 'alternatives with an asterisk after a double one',
+				path: `/${`${'a'.repeat(250)}/`.repeat(4)}x.md`,
+				pattern: `{${Array.from({ length: 50 }, (_, i) => `**a*${'a'.repeat(120)}b${i}`).join(',')}}`,
+			},
 		])('rejects a path in under a second against many $kind', ({ path, pattern }) => {
 			const started = performance.now();
 

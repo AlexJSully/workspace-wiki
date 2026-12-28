@@ -330,7 +330,7 @@ describe('configUtils', () => {
 		 * VS Code does for a setting nobody overrode.
 		 *
 		 * @param supportedExtensions The value `get('supportedExtensions')` should report
-		 * @param userOpenWith The value `inspect('openWith')` should report as the workspace scope
+		 * @param userOpenWith The value `inspect('openWith')` should report as the user's own value
 		 */
 		function givenSettings(supportedExtensions: unknown, userOpenWith?: Record<string, string>) {
 			mockConfig.get.mockImplementation((...args: unknown[]) =>
@@ -340,7 +340,7 @@ describe('configUtils', () => {
 				args[0] === 'openWith'
 					? {
 							defaultValue: { md: 'markdown.showPreview', mdx: 'markdown.showPreview' },
-							workspaceValue: userOpenWith,
+							globalValue: userOpenWith,
 						}
 					: undefined,
 			);
@@ -385,7 +385,7 @@ describe('configUtils', () => {
 			expect(mockConfig.update).not.toHaveBeenCalled();
 		});
 
-		it('should merge user openWith scopes with workspace folder winning', () => {
+		it('should ignore the openWith a workspace or folder sets', () => {
 			mockConfig.get.mockImplementation((...args: unknown[]) =>
 				args[0] === 'supportedExtensions' ? ['md'] : undefined,
 			);
@@ -403,7 +403,7 @@ describe('configUtils', () => {
 
 			syncOpenWithToSupportedExtensions();
 
-			expect(mockConfig.update).toHaveBeenCalledWith('supportedExtensions', ['md', 'adoc', 'rst', 'org'], 2);
+			expect(mockConfig.update).toHaveBeenCalledWith('supportedExtensions', ['md', 'adoc'], 2);
 		});
 
 		it('should handle undefined supportedExtensions', () => {

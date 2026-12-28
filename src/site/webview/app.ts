@@ -302,26 +302,35 @@ export class WikiSiteApp {
 		this.navToggle.addEventListener('click', () => this.setNavOpen(this.shell.dataset.navOpen !== 'true'));
 		document.addEventListener('keydown', (event) => this.onGlobalKey(event));
 
-		// One set of listeners serves every page link, nav entry, breadcrumb, result, and button.
-		this.shell.addEventListener('click', (event) => this.onClick(event));
-		this.shell.addEventListener('auxclick', (event) => {
+		this.listenForClicks(this.shell);
+		navElement.addEventListener('dblclick', (event) => {
+			const link = (event.target as HTMLElement).closest<HTMLAnchorElement>('a[data-uri]');
+			if (link?.dataset.uri) {
+				event.preventDefault();
+				this.bridge.post({ type: 'openOriginal', uri: link.dataset.uri, mode: 'editor' });
+			}
+		});
+	}
+
+	/**
+	 * Handles every click under an element: one set of listeners serves every page link, nav entry,
+	 * breadcrumb, result, and button, and another each diagram, which is a document of its own.
+	 *
+	 * @param root The site's shell, or the body of a diagram's frame
+	 */
+	private listenForClicks(root: HTMLElement): void {
+		root.addEventListener('click', (event) => this.onClick(event));
+		root.addEventListener('auxclick', (event) => {
 			const link = (event.target as HTMLElement).closest('a');
 			if (event.button === 1 && link) {
 				event.preventDefault();
 				this.activateLink(link, { middle: true, modified: false });
 			}
 		});
-		this.shell.addEventListener('mousedown', (event) => {
+		root.addEventListener('mousedown', (event) => {
 			// A middle press would otherwise start autoscroll before `auxclick` fires.
 			if (event.button === 1 && (event.target as HTMLElement).closest('a')) {
 				event.preventDefault();
-			}
-		});
-		navElement.addEventListener('dblclick', (event) => {
-			const link = (event.target as HTMLElement).closest<HTMLAnchorElement>('a[data-uri]');
-			if (link?.dataset.uri) {
-				event.preventDefault();
-				this.bridge.post({ type: 'openOriginal', uri: link.dataset.uri, mode: 'editor' });
 			}
 		});
 	}
@@ -535,7 +544,12 @@ export class WikiSiteApp {
 			this.main.scrollTop = 0;
 		}
 
-		this.releasePage = renderMermaid(body, this.options.mermaidSrc, this.options.nonce, this.isDark());
+		this.releasePage = renderMermaid(body, {
+			src: this.options.mermaidSrc,
+			nonce: this.options.nonce,
+			dark: this.isDark(),
+			onDraw: (diagram) => this.listenForClicks(diagram),
+		});
 	}
 
 	private isDark(): boolean {

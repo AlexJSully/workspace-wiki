@@ -958,9 +958,19 @@ pre.mermaid:not(.mermaid-rendered):not(.mermaid-failed) {
 	min-height: 4rem;
 }
 
-pre.mermaid svg {
-	max-width: 100%;
-	height: auto;
+pre.mermaid iframe {
+	display: block;
+	width: 100%;
+	margin: 0 auto;
+	border: 0;
+	/* The diagram's own scheme; a different one here would paint a white background behind it. */
+	color-scheme: normal;
+}
+
+.mermaid-workshop {
+	position: fixed;
+	left: -10000px;
+	visibility: hidden;
 }
 
 .mermaid-error {

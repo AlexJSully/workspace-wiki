@@ -186,5 +186,5 @@ window.__harness = {
 
 const root = document.getElementById('app');
 if (root) {
-	startApp(root, bridge, { mermaidSrc: root.dataset.mermaidSrc });
+	startApp(root, bridge, { mermaidSrc: root.dataset.mermaidSrc, nonce: 'harness' });
 }

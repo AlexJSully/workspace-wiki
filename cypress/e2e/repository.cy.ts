@@ -151,7 +151,7 @@ describe('The links of a repository', () => {
 	it('cannot be passed off as the workspace’s by a diagram', () => {
 		openRepository(ARCHITECTURE);
 
-		cy.get('.page-body svg .spoof').should('have.text', 'Spoof').and('not.have.attr', 'data-vscode-context');
+		cy.diagram(1).find('.spoof').should('have.text', 'Spoof').and('not.have.attr', 'data-vscode-context');
 	});
 
 	it('inside a drawing go through the host too', () => {

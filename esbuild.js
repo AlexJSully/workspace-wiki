@@ -110,14 +110,25 @@ function webviewOptions(script, outdir) {
 }
 
 /**
- * Builds the Wiki Site webview into `dist/webview`: its script and stylesheet, and a copy of the
+ * Writes `mermaid.js`, a script that holds the Mermaid bundle as text for the webview to run in a frame.
+ *
+ * @param {string} outdir The folder to write it to
+ * @returns {Promise<void>} Resolves once written
+ */
+async function writeMermaid(outdir) {
+	const source = await fs.readFile(MERMAID_BUNDLE, 'utf8');
+	await fs.writeFile(path.join(outdir, 'mermaid.js'), `window.mermaidSource = ${JSON.stringify(source)};\n`);
+}
+
+/**
+ * Builds the Wiki Site webview into `dist/webview`: its script and stylesheet, and the
  * Mermaid bundle that pages with a diagram load.
  *
  * @returns {Promise<import('esbuild').Metafile | undefined>} The bundle's inputs, or undefined when watching
  */
 async function buildWebview() {
 	await fs.mkdir('dist/webview', { recursive: true });
-	await fs.copyFile(MERMAID_BUNDLE, 'dist/webview/mermaid.js');
+	await writeMermaid('dist/webview');
 	return run({
 		...webviewOptions({ in: 'src/site/webview/main.ts', out: 'site' }, 'dist/webview'),
 		minify: production,
@@ -141,7 +152,7 @@ async function buildHarness() {
 	await fs.copyFile('src/site/webview/harness/index.html', path.join(outdir, 'index.html'));
 	await fs.copyFile('src/site/webview/harness/harness.css', path.join(outdir, 'harness.css'));
 	await fs.cp('src/site/webview/harness/fixtures/assets', path.join(outdir, 'fixtures'), { recursive: true });
-	await fs.copyFile(MERMAID_BUNDLE, path.join(outdir, 'mermaid.js'));
+	await writeMermaid(outdir);
 	// Served beside the page so the accessibility specs can load axe as a script the harness's
 	// Content Security Policy allows, rather than through the `eval` cypress-axe uses by default.
 	await fs.copyFile(require.resolve('axe-core/axe.min.js'), path.join(outdir, 'axe.min.js'));

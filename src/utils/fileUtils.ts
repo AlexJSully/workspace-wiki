@@ -84,8 +84,8 @@ export function getFileName(path: string): string {
 /** Alternatives one pattern may spell out. Each group multiplies them, so a short pattern can name millions. */
 const MAX_ALTERNATIVES = 1000;
 
-/** Characters read while expanding one pattern. Every group is a pass over the pattern, even one with a single option. */
-const MAX_EXPANSION_CHARACTERS = 1_000_000;
+/** Characters read while expanding one pattern, which also bounds the length of all its alternatives together. */
+const MAX_EXPANSION_CHARACTERS = 50_000;
 
 /**
  * Splits a glob at its first `{a,b}` alternation.
@@ -128,6 +128,19 @@ export function splitFirstBrace(pattern: string): string[] | undefined {
 }
 
 /**
+ * Warns that a glob is too large to expand, so its braces match only themselves.
+ *
+ * @param pattern The glob
+ * @returns The glob alone
+ */
+function leaveAsWritten(pattern: string): string[] {
+	console.warn(
+		`[WorkspaceWiki] A glob pattern has too many {a,b} alternatives and is read without them: ${pattern.slice(0, 100)}`,
+	);
+	return [pattern];
+}
+
+/**
  * Expands the `{a,b}` alternations of a glob into one pattern per alternative, as VS Code's own glob
  * matcher reads them. Nested groups expand fully; a brace with no closing partner is left as written.
  *
@@ -143,7 +156,7 @@ export function expandBraces(pattern: string): string[] {
 	for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
 		charactersRead += next.length;
 		if (charactersRead > MAX_EXPANSION_CHARACTERS) {
-			return [pattern];
+			return leaveAsWritten(pattern);
 		}
 
 		const alternatives = splitFirstBrace(next);
@@ -154,7 +167,7 @@ export function expandBraces(pattern: string): string[] {
 
 		// Every pending pattern gives at least one more.
 		if (expanded.length + pending.length + alternatives.length > MAX_ALTERNATIVES) {
-			return [pattern];
+			return leaveAsWritten(pattern);
 		}
 		pending.push(...alternatives.reverse());
 	}
@@ -170,52 +183,50 @@ const MAX_COMPILED_GLOBS = 500;
 /**
  * Matches a whole path against a glob's `*`, `**`, and `?`.
  *
- * On a mismatch it resumes from the last `*`, then the last `**`, and never an earlier one.
+ * Reads the glob once, keeping every point in the path it can have reached, so the work is at most the
+ * glob's length times the path's.
  *
  * @param glob A lowercased glob with no `{a,b}` alternations
  * @param path A lowercased, forward-slash path
  * @returns `true` when the glob describes the entire path
  */
 function matchesWildcards(glob: string, path: string): boolean {
-	let globIndex = 0;
-	let pathIndex = 0;
-	// Where the glob continues after its last `*` and `**`, and how much of the path each has taken.
-	let afterStar = -1;
-	let starEnd = 0;
-	let afterDoubleStar = -1;
-	let doubleStarEnd = 0;
+	// `reached[i]` is 1 when the glob read so far describes the first `i` characters of the path.
+	const reached = new Uint8Array(path.length + 1);
+	reached[0] = 1;
 
-	while (pathIndex < path.length) {
+	for (let globIndex = 0; globIndex < glob.length; globIndex++) {
 		const char = glob[globIndex];
+		let anyReached = 0;
 
-		if (glob.startsWith('**', globIndex)) {
-			globIndex += 2;
-			afterDoubleStar = globIndex;
-			doubleStarEnd = pathIndex;
-			afterStar = -1;
-		} else if (char === '*') {
-			globIndex++;
-			afterStar = globIndex;
-			starEnd = pathIndex;
-		} else if (char === path[pathIndex] || (char === '?' && path[pathIndex] !== '/')) {
-			globIndex++;
-			pathIndex++;
-		} else if (afterStar !== -1 && path[starEnd] !== '/') {
-			starEnd++;
-			pathIndex = starEnd;
-			globIndex = afterStar;
-		} else if (afterDoubleStar !== -1) {
-			doubleStarEnd++;
-			pathIndex = doubleStarEnd;
-			globIndex = afterDoubleStar;
-			afterStar = -1;
-		} else {
+		if (char === '*') {
+			const crossesFolders = glob[globIndex + 1] === '*';
+			for (let i = 0; i <= path.length; i++) {
+				anyReached ||= reached[i];
+				reached[i] = anyReached;
+				if (path[i] === '/' && !crossesFolders) {
+					anyReached = 0;
+				}
+			}
+			if (crossesFolders) {
+				globIndex++;
+			}
+			continue;
+		}
+
+		// Backwards, so each position is read before it is overwritten.
+		for (let i = path.length; i > 0; i--) {
+			const matches = char === path[i - 1] || (char === '?' && path[i - 1] !== '/');
+			reached[i] = matches ? reached[i - 1] : 0;
+			anyReached ||= reached[i];
+		}
+		reached[0] = 0;
+		if (!anyReached) {
 			return false;
 		}
 	}
 
-	// Only asterisks can match the nothing that is left.
-	return /^\**$/.test(glob.slice(globIndex));
+	return reached[path.length] === 1;
 }
 
 /**
