@@ -185,6 +185,60 @@ describe('extension', () => {
 				]);
 			});
 
+			test.each([
+				{
+					description: 'another file, not in the wiki, becomes active',
+					end: (handler: () => void) => {
+						const vscode = require('vscode');
+						vscode.window.activeTextEditor = { document: { uri: createMockUri('/workspace-root/a.png') } };
+						handler();
+					},
+				},
+				{
+					description: 'the extension is disposed',
+					end: () => mockContext.subscriptions.forEach((disposable) => disposable?.dispose?.()),
+				},
+			])('drops a reveal still waiting for its delay when $description', ({ end }) => {
+				jest.useFakeTimers();
+				try {
+					const vscode = require('vscode');
+					vscode.window.activeTextEditor = {
+						document: { uri: createMockUri('/workspace-root/docs/guide.md') },
+					};
+					const { handler, provider, treeView } = activateAndCaptureRevealHandler({ autoRevealDelay: 500 });
+					provider.findNodeByUri.mockReturnValue({ label: 'Guide' });
+
+					handler();
+					end(handler);
+					jest.advanceTimersByTime(1000);
+
+					expect(treeView.reveal).not.toHaveBeenCalled();
+				} finally {
+					jest.useRealTimers();
+				}
+			});
+
+			it('still reveals the last file when no editor is active by the end of the delay', () => {
+				jest.useFakeTimers();
+				try {
+					const vscode = require('vscode');
+					vscode.window.activeTextEditor = {
+						document: { uri: createMockUri('/workspace-root/docs/guide.md') },
+					};
+					const { handler, provider, treeView } = activateAndCaptureRevealHandler({ autoRevealDelay: 500 });
+					provider.findNodeByUri.mockReturnValue({ label: 'Guide' });
+
+					handler();
+					vscode.window.activeTextEditor = undefined;
+					handler();
+					jest.advanceTimersByTime(1000);
+
+					expect(treeView.reveal).toHaveBeenCalledTimes(1);
+				} finally {
+					jest.useRealTimers();
+				}
+			});
+
 			it('ignores an active file whose extension is not supported', () => {
 				const vscode = require('vscode');
 				const { createMockUri } = require('./test/mocks');

@@ -16,18 +16,17 @@ export interface SearchDoc {
 	text: string;
 	/** Set when the body was not read, so only the title and path are searched. */
 	unread?: boolean;
-	/** The title, path, and text lowercased once, so a search does not lowercase every document again. */
-	lower?: { title: string; path: string; text: string };
 }
 
 /**
- * Lowercases the fields search compares against.
+ * Lowercases a text without changing its length, so a position in the result is the same one in the text.
+ * `İ` is the only character whose lower case is longer, and becomes a plain `i`.
  *
- * @param doc The document
- * @returns Its title, path, and text in lower case
+ * @param text The text
+ * @returns The text in lower case
  */
-export function lowerCaseOf(doc: SearchDoc): { title: string; path: string; text: string } {
-	return { title: doc.title.toLowerCase(), path: doc.path.toLowerCase(), text: doc.text.toLowerCase() };
+export function toLowerCase(text: string): string {
+	return text.replaceAll('İ', 'i').toLowerCase();
 }
 
 /** Results returned when the caller gives no limit. */
@@ -106,7 +105,7 @@ function countOccurrences(haystack: string, term: string, cap: number): number {
  * @returns Sorted, merged `[start, end)` ranges
  */
 export function findRanges(text: string, terms: string[]): [number, number][] {
-	const lower = text.toLowerCase();
+	const lower = toLowerCase(text);
 	const ranges: [number, number][] = [];
 
 	for (const term of terms) {
@@ -136,10 +135,10 @@ export function findRanges(text: string, terms: string[]): [number, number][] {
  *
  * @param text The document's plain text
  * @param terms Lowercased terms
- * @param lower The text lowercased, when the caller already has it
  * @returns The snippet, opening at the start of the text when no term occurs in it
  */
-export function buildSnippet(text: string, terms: string[], lower: string = text.toLowerCase()): string {
+export function buildSnippet(text: string, terms: string[]): string {
+	const lower = toLowerCase(text);
 	const first = terms.map((term) => lower.indexOf(term)).filter((index) => index !== -1);
 	const anchor = first.length > 0 ? Math.min(...first) : 0;
 
@@ -170,14 +169,17 @@ export function buildSnippet(text: string, terms: string[], lower: string = text
  * @returns Ranked results with a snippet and the ranges to highlight in it; empty for a blank query
  */
 export function searchDocs(docs: SearchDoc[], query: string, limit: number = DEFAULT_LIMIT): SearchResult[] {
-	const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+	const terms = toLowerCase(query).split(/\s+/).filter(Boolean);
 	if (terms.length === 0) {
 		return [];
 	}
 
 	const scored: { doc: SearchDoc; score: number }[] = [];
 	for (const doc of docs) {
-		const { title, path, text } = doc.lower ?? lowerCaseOf(doc);
+		const title = toLowerCase(doc.title);
+		const path = toLowerCase(doc.path);
+		// Kept only for this document's turn, since a lowercased copy of every text would double the index.
+		const text = toLowerCase(doc.text);
 
 		let score = 0;
 		let matchedAll = true;
@@ -200,7 +202,7 @@ export function searchDocs(docs: SearchDoc[], query: string, limit: number = DEF
 	scored.sort((a, b) => b.score - a.score || a.doc.title.localeCompare(b.doc.title));
 
 	return scored.slice(0, limit).map(({ doc }) => {
-		const snippet = buildSnippet(doc.text, terms, doc.lower?.text);
+		const snippet = buildSnippet(doc.text, terms);
 		return { uri: doc.uri, title: doc.title, path: doc.path, snippet, ranges: findRanges(snippet, terms) };
 	});
 }

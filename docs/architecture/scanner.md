@@ -8,7 +8,8 @@ The Scanner/Indexer is implemented in [`src/scanner/workspaceScanner.ts`](../../
 
 ## How It Works
 
-- Uses `workspace.findFiles` to locate files matching supported extensions (for example `.md`, `.markdown`, `.mdx`, `.txt`). The searches run in parallel.
+- Uses `workspace.findFiles` to locate files matching supported extensions (for example `.md`, `.markdown`, `.mdx`, `.txt`). Each search walks the whole workspace, so the patterns that are only a file name or an ending are joined into one, such as `**/{*.md,*.markdown,README,readme}`. A pattern with a folder or other glob characters is searched on its own, in parallel, so a malformed one affects no other.
+- Puts the files back in the order of the patterns, which decides between equal titles in the tree.
 - Tests every filter against the path below the workspace folder, so the folders a workspace sits in never hide its files.
 - Searches each `includeGlobs` pattern as well, so a file can be included by name (`doc.go`) without its extension being supported. A pattern containing no `/` is prefixed with `**/` by `toSearchGlob` from [`fileUtils.ts`](../../src/utils/fileUtils.ts), because `findFiles` would otherwise anchor it to the workspace root.
 - If Markdown or MDX is a supported extension, also scans for files named `README` (with no extension, case-insensitive) and treats them as Markdown.
@@ -39,7 +40,7 @@ Steps 3 to 7 apply to every match. An include glob widens what is searched for; 
 The index reproduces git's behaviour in four respects:
 
 - **Negation**: a later `!pattern` re-includes a file an earlier rule excluded.
-- **Parent exclusion**: a file beneath an ignored directory stays ignored, because git never descends into one. `isIgnored` walks each ancestor directory before the file itself and stops at the first ignored ancestor.
+- **Parent exclusion**: a file beneath an ignored directory stays ignored, because git never descends into one. `isIgnored` walks each ancestor directory before the file itself and stops at the first ignored ancestor. The answer for each directory is kept for the rest of the scan, so files that share a directory test it once.
 - **Nesting**: a `.gitignore` in a subdirectory governs only paths beneath it, and overrides shallower files for those paths.
 - **Per-folder scope**: rules are collected and applied per workspace folder, so one root of a multi-root workspace never filters another. A URI is attributed to the workspace folder whose URI is its longest matching prefix, which resolves correctly when one folder is nested inside another.
 
@@ -57,19 +58,22 @@ The scanner calculates file depth for the `maxSearchDepth` feature with `workspa
 
 ```ts
 const patterns = [
-	// One search per configured extension, not a single combined pattern
+	// One pattern per configured extension
 	...supportedExtensions.map((ext) => `**/*.${ext}`),
-	// Additionally, if Markdown or MDX is supported, scan for README (no extension)
+	// Additionally, if Markdown or MDX is supported, README (no extension)
 	'**/README',
-	// And one search per include pattern, normalized so a bare name matches at any depth
+	'**/readme',
+	// And one per include pattern, normalized so a bare name matches at any depth
 	...includeGlobs.map(toSearchGlob),
 ];
-await Promise.all(patterns.map((pattern) => workspace.findFiles(pattern, '{**/node_modules/**,**/.git/**}')));
+// With includeGlobs set to ['doc.go', 'docs/**/*.adoc'], two searches cover them all
+const searches = ['**/{*.md,*.markdown,*.mdx,*.txt,README,readme,doc.go}', 'docs/**/*.adoc'];
+await Promise.all(searches.map((search) => workspace.findFiles(search, '{**/node_modules/**,**/.git/**}')));
 ```
 
 ## Testing
 
-[`workspaceScanner.test.ts`](../../src/scanner/workspaceScanner.test.ts) covers filtering, settings fallbacks, depth limiting, include-glob normalization, and deduplication; [`gitignore.test.ts`](../../src/scanner/gitignore.test.ts) covers negation, parent exclusion, anchoring, nested overrides, multi-root isolation, the limits on a rule and a path, and virtual file system schemes. Both build their workspace through `createMockWorkspace` in [`mocks.ts`](../../src/test/mocks.ts), which supplies the whole `WorkspaceLike` seam and returns undefined for unset settings so that production fallbacks are the ones under test.
+[`workspaceScanner.test.ts`](../../src/scanner/workspaceScanner.test.ts) covers filtering, how patterns are joined into searches, the order of the results, settings fallbacks, depth limiting, include-glob normalization, and deduplication; [`gitignore.test.ts`](../../src/scanner/gitignore.test.ts) covers negation, parent exclusion, anchoring, nested overrides, multi-root isolation, the limits on a rule and a path, and virtual file system schemes. Both build their workspace through `createMockWorkspace` in [`mocks.ts`](../../src/test/mocks.ts), which supplies the whole `WorkspaceLike` seam and returns undefined for unset settings so that production fallbacks are the ones under test.
 
 ## Edge Cases
 
@@ -84,7 +88,7 @@ See also: [Settings Manager](./settings.md)
 ```mermaid
 flowchart TD
 	accTitle: Scanner File Discovery Flow
-	accDescr: Shows the scanning process. The scanner reads configuration, then, in parallel, runs findFiles for each supported extension and each include glob and, unless showIgnoredFiles is enabled, builds an ignore index from the workspace .gitignore files. Every result is filtered the same way, by exclude glob, ignore index, hidden-file rule, and depth, and surviving files are deduplicated by URI before being returned.
+	accDescr: Shows the scanning process. The scanner reads configuration, then, in parallel, runs findFiles once for the supported extensions and simple include globs together and once for each other include glob and, unless showIgnoredFiles is enabled, builds an ignore index from the workspace .gitignore files. Every result is filtered the same way, by exclude glob, ignore index, hidden-file rule, and depth, and surviving files are deduplicated by URI before being returned.
 	A[Start Scan] --> B[Read Config]
 	B -->|Get supportedExtensions| C[Set Extension Patterns]
 	B -->|Get includeGlobs| H[Set Include Patterns]
@@ -92,8 +96,9 @@ flowchart TD
 	B -->|Check showIgnoredFiles| E{Build ignore index?}
 	E -->|Yes| F[buildIgnoreIndex]
 	F --> S
-	C --> G[Find Files]
-	H --> G
+	C --> U[Join Simple Patterns]
+	H --> U
+	U --> G[Find Files]
 	D --> G
 	G -->|Pattern Matching| I[Get File URIs]
 	I -->|README Filter| J[Handle README Matching]

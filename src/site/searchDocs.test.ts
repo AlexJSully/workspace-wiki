@@ -1,4 +1,4 @@
-import { type SearchDoc, buildSnippet, findRanges, lowerCaseOf, searchDocs, toPlainText } from './searchDocs';
+import { type SearchDoc, buildSnippet, findRanges, searchDocs, toLowerCase, toPlainText } from './searchDocs';
 
 const doc = (title: string, text: string, path = `${title.toLowerCase()}.md`): SearchDoc => ({
 	uri: `file:///workspace-root/${path}`,
@@ -30,11 +30,21 @@ describe('searchDocs', () => {
 		expect(searchDocs(docs, query).map((result) => result.title)).toEqual(expected);
 	});
 
-	it('uses the lowercased fields a document carries', () => {
-		const plain = doc('Setup', 'Install the scanner.');
-		const withLower = { ...plain, lower: lowerCaseOf(plain) };
+	it('finds and marks a term in any case, and shows the text as written', () => {
+		const [result] = searchDocs([doc('Setup', 'Install the SCANNER.')], 'scanner');
 
-		expect(searchDocs([withLower], 'SCANNER')).toEqual(searchDocs([plain], 'SCANNER'));
+		expect(result.snippet).toBe('Install the SCANNER.');
+		expect(result.ranges).toEqual([[12, 19]]);
+	});
+
+	test.each([
+		{ query: 'gateway', marked: 'gateway' },
+		{ query: 'istanbul', marked: 'İstanbul' },
+		{ query: 'İSTANBUL', marked: 'İstanbul' },
+	])('marks "$marked" for "$query" in a text whose lower case is longer', ({ query, marked }) => {
+		const [result] = searchDocs([doc('Page', 'İİİ İstanbul, the gateway')], query);
+
+		expect(result.ranges.map(([start, end]) => result.snippet.slice(start, end))).toEqual([marked]);
 	});
 
 	it('returns at most the limit', () => {
@@ -49,13 +59,14 @@ describe('searchDocs', () => {
 	});
 });
 
-describe('lowerCaseOf', () => {
-	it('lowercases the title, path, and text', () => {
-		expect(lowerCaseOf(doc('Setup', 'Use NPM.', 'Docs/Setup.md'))).toEqual({
-			title: 'setup',
-			path: 'docs/setup.md',
-			text: 'use npm.',
-		});
+describe('toLowerCase', () => {
+	test.each([
+		{ input: 'Use NPM.', expected: 'use npm.' },
+		{ input: 'İZMİR', expected: 'izmir' },
+		{ input: 'ÉCOLE', expected: 'école' },
+	])('lowercases $input without changing its length', ({ input, expected }) => {
+		expect(toLowerCase(input)).toBe(expected);
+		expect(toLowerCase(input)).toHaveLength(input.length);
 	});
 });
 
@@ -71,8 +82,10 @@ describe('buildSnippet', () => {
 		expect(snippet).toContain('target');
 	});
 
-	it('searches the lowercased text it is given', () => {
-		expect(buildSnippet('Find ME here', ['me'], 'find me here')).toBe('Find ME here');
+	it('keeps a match after many letters whose lower case is longer in view', () => {
+		const text = `${'İ'.repeat(400)} target ${'tail '.repeat(80)}`;
+
+		expect(buildSnippet(text, ['target'])).toContain('target');
 	});
 
 	it('opens at the start of the text when no term occurs in it', () => {

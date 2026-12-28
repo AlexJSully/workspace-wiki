@@ -14,7 +14,7 @@ const MAX_TESTED_DEPTH = 64;
 
 /** A single `.gitignore` file, with the directory its rules are relative to. */
 interface IgnoreSource {
-	/** Directory containing the `.gitignore`, relative to its workspace folder; `''` at the folder root. */
+	/** Directory containing the `.gitignore`, relative to its workspace folder, ending in `/`; `''` at the folder root. */
 	baseDir: string;
 	/** Number of path segments in `baseDir`, used to order shallowest-first. */
 	depth: number;
@@ -39,6 +39,8 @@ interface FolderRules {
 	scope: FolderScope;
 	/** Sources ordered shallowest-first. */
 	sources: IgnoreSource[];
+	/** Whether each directory tested so far is ignored, by its path in the folder, ending in `/`. */
+	directories: Map<string, boolean>;
 }
 
 /** Decides whether a file URI is excluded by the workspace's `.gitignore` files. */
@@ -140,11 +142,11 @@ async function readSource(
 	}
 
 	// Strip the trailing '.gitignore' to get the directory the rules are relative to.
-	const baseDir = relative.replace(/\.gitignore$/, '').replace(/\/$/, '');
+	const baseDir = relative.replace(/\.gitignore$/, '');
 
 	return {
 		baseDir,
-		depth: baseDir ? baseDir.split('/').length : 0,
+		depth: baseDir.split('/').length - 1,
 		// allowRelativePaths keeps an unexpected path (`.`, `..`, `../x`) from raising a RangeError.
 		// isIgnored runs inside an unguarded filter, so a throw would empty the tree rather than
 		// misjudge one file.
@@ -195,7 +197,7 @@ async function collectFolderRules(
 	}
 
 	sources.sort((a, b) => a.depth - b.depth);
-	return { scope, sources };
+	return { scope, sources, directories: new Map() };
 }
 
 /**
@@ -236,14 +238,13 @@ export async function buildIgnoreIndex(workspace: WorkspaceLike, excludeGlobs: s
 	function evaluate(sources: IgnoreSource[], candidate: string): boolean | undefined {
 		for (let i = sources.length - 1; i >= 0; i--) {
 			const source = sources[i];
-			const base = source.baseDir ? `${source.baseDir}/` : '';
 
 			// A .gitignore only governs paths beneath its own directory.
-			if (base && !candidate.startsWith(base)) {
+			if (!candidate.startsWith(source.baseDir)) {
 				continue;
 			}
 
-			const relative = candidate.slice(base.length);
+			const relative = candidate.slice(source.baseDir.length);
 			if (!relative) {
 				continue;
 			}
@@ -286,7 +287,15 @@ export async function buildIgnoreIndex(workspace: WorkspaceLike, excludeGlobs: s
 				// Directory-only rules ('build/') only match when the trailing slash is present.
 				const candidate = segments.slice(0, i).join('/') + (isDirectory ? '/' : '');
 
-				if (evaluate(owner.sources, candidate) === true) {
+				let ignored = isDirectory ? owner.directories.get(candidate) : undefined;
+				if (ignored === undefined) {
+					ignored = evaluate(owner.sources, candidate) === true;
+					if (isDirectory) {
+						owner.directories.set(candidate, ignored);
+					}
+				}
+
+				if (ignored) {
 					return true;
 				}
 			}

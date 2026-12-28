@@ -126,6 +126,74 @@ describe('workspaceScanner', () => {
 			});
 		});
 
+		describe('Searches', () => {
+			/**
+			 * Collects the document searches a scan makes, as `findFiles` receives them.
+			 *
+			 * @param config Settings overrides
+			 * @returns The include patterns, without the search for `.gitignore` files
+			 */
+			async function captureSearches(config: Parameters<typeof createMockWorkspace>[0] = {}): Promise<unknown[]> {
+				const workspace = createMockWorkspace(config, { files: () => [] });
+				const findFiles = jest.spyOn(workspace, 'findFiles');
+
+				await scanWorkspaceDocs(workspace);
+
+				return findFiles.mock.calls
+					.map(([pattern]) => pattern)
+					.filter((pattern) => typeof pattern === 'string');
+			}
+
+			test.each([
+				{
+					description: 'every extension and README at once',
+					config: {},
+					expected: ['**/{*.md,*.markdown,*.mdx,*.txt,README,readme}'],
+				},
+				{
+					description: 'a file name to include with them',
+					config: { supportedExtensions: ['txt'], includeGlobs: ['doc.go'] },
+					expected: ['**/{*.txt,doc.go}'],
+				},
+				{
+					description: 'one extension by its own pattern',
+					config: { supportedExtensions: ['txt'] },
+					expected: ['**/*.txt'],
+				},
+				{
+					description: 'patterns with a folder or glob characters on their own',
+					config: { supportedExtensions: ['txt', 'rst', '{a'], includeGlobs: ['docs/*.adoc', '*.{x,y}'] },
+					expected: ['**/{*.txt,*.rst}', '**/*.{a', 'docs/*.adoc', '**/*.{x,y}'],
+				},
+			])('should search for $description', async ({ config, expected }) => {
+				expect(await captureSearches(config)).toEqual(expected);
+			});
+
+			it('should list files in pattern order, whatever order the search finds them in', async () => {
+				const workspace = createMockWorkspace({ includeGlobs: ['docs/*.adoc', 'doc.go'] });
+				const names = ['README', 'doc.go', 'guide.txt', 'b.md', 'guide.md', 'a.markdown'];
+				jest.spyOn(workspace, 'findFiles').mockImplementation(async (pattern) => {
+					if (typeof pattern !== 'string') {
+						return [];
+					}
+					const found = pattern.startsWith('docs/') ? ['docs/x.adoc'] : names;
+					return found.map((name) => createMockUri(`/workspace-root/${name}`));
+				});
+
+				const result = await scanWorkspaceDocs(workspace);
+
+				expect(result.map((uri) => uri.path.replace('/workspace-root/', ''))).toEqual([
+					'b.md',
+					'guide.md',
+					'a.markdown',
+					'guide.txt',
+					'README',
+					'docs/x.adoc',
+					'doc.go',
+				]);
+			});
+		});
+
 		describe('Include Globs', () => {
 			it('should search no extra pattern when includeGlobs is unset', async () => {
 				// `**/.gitignore` belongs to ignore-index discovery, not document discovery.

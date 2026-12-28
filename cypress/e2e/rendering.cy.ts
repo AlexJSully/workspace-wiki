@@ -60,6 +60,16 @@ describe('Rendering', () => {
 		cy.screenshot('architecture-page', { capture: 'viewport' });
 	});
 
+	it('loads Mermaid as ASCII text, which takes half the memory of text with other characters', () => {
+		cy.openSite({ page: 'docs/architecture.md' });
+		cy.get('pre.mermaid.mermaid-rendered', { timeout: 15000 }).should('exist');
+		cy.window().then((win) => {
+			const { mermaidSource = '' } = win as unknown as { mermaidSource?: string };
+			expect(mermaidSource.length).to.be.greaterThan(1_000_000);
+			expect(mermaidSource.search(/[^\0-\x7f]/), 'first character outside ASCII').to.equal(-1);
+		});
+	});
+
 	it('keeps the CSS a diagram writes inside it, so a page cannot read the paths in its links', () => {
 		const load =
 			'outline:7px solid red!important;background:url(https://leak.example/a);mask-image:url(https://leak.example/b)';

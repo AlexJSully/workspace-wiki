@@ -3,7 +3,7 @@ import { mapConcurrently } from '@utils';
 import type * as vscode from 'vscode';
 import { loadPageContent } from './pageContent';
 import type { SearchResult } from './protocol';
-import { type SearchDoc, lowerCaseOf, searchDocs, toPlainText } from './searchDocs';
+import { type SearchDoc, searchDocs, toPlainText } from './searchDocs';
 
 /**
  * Starts the search entry of a document.
@@ -103,6 +103,6 @@ export class SearchIndex {
 			// An unreadable file stays findable by title and path, and the results say so.
 			doc.unread = true;
 		}
-		return { ...doc, lower: lowerCaseOf(doc) };
+		return doc;
 	}
 }

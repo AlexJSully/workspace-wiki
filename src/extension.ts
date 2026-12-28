@@ -63,6 +63,9 @@ export function activate(context: vscode.ExtensionContext) {
 			return;
 		}
 
+		// The file a pending reveal is for is no longer the active one.
+		clearTimeout(revealTimeout);
+
 		const activeUri = activeEditor.document.uri;
 
 		// Check if this file is supported by our extension, by extension or by include pattern
@@ -78,11 +81,6 @@ export function activate(context: vscode.ExtensionContext) {
 
 		if (!isSupportedExtension && !mayBeIncludedByGlob) {
 			return;
-		}
-
-		// Clear any existing timeout
-		if (revealTimeout) {
-			clearTimeout(revealTimeout);
 		}
 
 		const doReveal = () => {
@@ -214,6 +212,7 @@ export function activate(context: vscode.ExtensionContext) {
 		trustListener,
 		treeVisibilityListener,
 		initialRevealListener,
+		{ dispose: () => clearTimeout(revealTimeout) },
 		siteManager,
 		externalSites,
 		openSiteCommand,
