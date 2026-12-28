@@ -51,6 +51,17 @@ describe('Loading the tree in batches', () => {
 		cy.contains(byTestId('nav-folder'), 'Docs').should('have.focus').and('have.attr', 'aria-expanded', 'false');
 	});
 
+	it('leaves the focus in an editor beside the site when the tree arrives', () => {
+		cy.openSite({ stream: '1', page: ARCHITECTURE });
+		cy.hostSends({ type: 'tree', tree: firstBatch(), complete: false });
+		cy.contains(byTestId('nav-folder'), 'Docs').focus();
+		cy.document().then((doc) => cy.stub(doc, 'hasFocus').returns(false));
+
+		cy.hostSends({ type: 'tree', tree: fullTree(), complete: true });
+		cy.contains(byTestId('nav-link'), 'Getting Started').should('be.visible');
+		cy.contains(byTestId('nav-folder'), 'Docs').should('not.have.focus');
+	});
+
 	it('holds the entries in view still while pages are added above them', () => {
 		cy.openSite({ stream: '1', page: ARCHITECTURE });
 		cy.hostSends({ type: 'tree', tree: guides(40, 99), complete: false });

@@ -11,8 +11,8 @@ export function watchScrollers(body: HTMLElement): () => void {
 
 	for (const scroller of body.querySelectorAll<HTMLElement>('.table-scroll, pre:not(.mermaid)')) {
 		const update = scrollerUpdate(scroller);
-		// A table's own width changes without its wrapper's, as when an image in it loads.
-		for (const watched of [scroller, ...scroller.querySelectorAll('table')]) {
+		// The contents can widen on their own, as when an image in a table loads or the code font changes.
+		for (const watched of [scroller, ...scroller.querySelectorAll(':scope > table, :scope > code')]) {
 			updates.set(watched, update);
 			observer.observe(watched);
 		}

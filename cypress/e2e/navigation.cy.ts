@@ -1,5 +1,16 @@
 const ROOT = 'file:///workspace-root';
 
+/**
+ * Has the browser report another operating system.
+ *
+ * @param platform What `navigator.platform` returns
+ */
+function usePlatform(platform: string): void {
+	cy.window().then((win) => {
+		Object.defineProperty(win.navigator, 'platform', { value: platform });
+	});
+}
+
 describe('Navigation', () => {
 	it('lists the tree in the order the sidebar uses, with folders collapsed', () => {
 		cy.openSite();
@@ -51,14 +62,35 @@ describe('Navigation', () => {
 		cy.get(byTestId('page-title')).should('have.text', 'Atlas Docs');
 	});
 
-	it('leaves Alt+Arrow to the search field while typing', () => {
+	// Chromebooks report a Linux platform.
+	[
+		{ platform: 'MacIntel', does: 'leaves Alt+Arrow to the search field', opened: [] },
+		{ platform: 'Win32', does: 'goes back and forward', opened: ['README.md', 'getting-started.md'] },
+		{ platform: 'Linux x86_64', does: 'goes back and forward', opened: ['README.md', 'getting-started.md'] },
+	].forEach(({ platform, does, opened }) => {
+		it(`${does} while typing a search on ${platform}`, () => {
+			cy.openSite();
+			usePlatform(platform);
+			cy.contains(byTestId('nav-link'), 'Getting Started').click();
+			cy.get(byTestId('brand')).click();
+			cy.get(byTestId('history-back')).click();
+			cy.get(byTestId('page-title')).should('have.text', 'Getting Started');
+			cy.clearPosted();
+
+			cy.get(byTestId('search-input')).type('two words{alt}{leftArrow}');
+			cy.get(byTestId('search-input')).type('{alt}{rightArrow}').should('have.focus');
+			cy.hostReceived('navigate').should((sent) => {
+				expect(sent.map(({ uri }) => uri)).to.deep.equal(opened.map((path) => `${ROOT}/${path}`));
+			});
+		});
+	});
+
+	it('goes back from the results of a search, even where Alt+Arrow belongs to the search field', () => {
 		cy.openSite();
-		cy.contains(byTestId('nav-link'), 'Getting Started').click();
-		cy.get(byTestId('page-title')).should('have.text', 'Getting Started');
-		cy.clearPosted();
-		cy.get(byTestId('search-input')).type('two words{alt}{leftArrow}');
-		cy.get(byTestId('page-title')).should('have.text', 'Getting Started');
-		cy.hostReceived('navigate').should('have.length', 0);
+		usePlatform('MacIntel');
+		cy.get(byTestId('search-input')).type('scanner{enter}');
+		cy.contains('.page-title', 'Results for').should('have.focus').type('{alt}{leftArrow}');
+		cy.get(byTestId('page-title')).should('have.text', 'Atlas Docs');
 	});
 
 	it('opens on the page "Open in Wiki Site" names and expands its folder', () => {

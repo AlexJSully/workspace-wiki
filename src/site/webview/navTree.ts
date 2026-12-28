@@ -1,5 +1,5 @@
 import type { SiteNode } from '@site/protocol';
-import { el, pageLink } from './dom';
+import { el, moveFocus, pageLink } from './dom';
 import { findAncestors } from './helpers';
 
 /**
@@ -55,7 +55,10 @@ export class NavTree {
 		} else {
 			this.setActive(this.activeUri);
 		}
-		this.replacementOf(focused)?.focus({ preventScroll: true });
+		const refocused = this.replacementOf(focused);
+		if (refocused) {
+			moveFocus(refocused);
+		}
 		const moved = this.replacementOf(held);
 		if (moved) {
 			this.nav.scrollTop += moved.getBoundingClientRect().top - heldTop;
@@ -103,7 +106,7 @@ export class NavTree {
 		}
 
 		this.active.setAttribute('aria-current', 'page');
-		// Scrolled by hand, since Chromium 138 starts the next Tab press from what `scrollIntoView` shows.
+		// Scrolled by hand, since Chromium starts the next Tab press from what `scrollIntoView` shows.
 		const view = this.nav.getBoundingClientRect();
 		const entry = this.active.getBoundingClientRect();
 		this.nav.scrollTop += Math.min(entry.top - view.top, 0) || Math.max(entry.bottom - view.bottom, 0);

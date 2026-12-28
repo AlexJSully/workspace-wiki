@@ -38,8 +38,10 @@ export class WikiSiteApp {
 	private earlyHome: string | undefined;
 	private readonly history: RouteHistory;
 	private page: PageData | undefined;
-	/** Stops work the shown page started, such as drawing diagrams; called before the page is replaced. */
-	private releasePage: (() => void) | undefined;
+	/** Stops drawing the shown page's diagrams; called before they are drawn again or the page is replaced. */
+	private stopDrawing: (() => void) | undefined;
+	/** Stops watching which parts of the shown page scroll; called before the page is replaced. */
+	private stopWatching: (() => void) | undefined;
 	/** A scroll position to keep when the page shown is rendered again, after a save or a refresh. */
 	private keptScroll: { uri: string; top: number } | undefined;
 	/** What the shown page's diagrams were drawn for. */
@@ -90,7 +92,10 @@ export class WikiSiteApp {
 		this.brand.dataset.home = '';
 		this.brand.dataset.testid = 'brand';
 
-		this.search = new SearchBox((route) => this.go(route));
+		this.search = new SearchBox((route) => {
+			this.leaveSearch();
+			this.go(route);
+		});
 
 		const historyButtons = el('div', 'history-buttons');
 		this.backButton = historyButton('Back', 'history-back', 'M10 3 5 8l5 5');
@@ -179,7 +184,6 @@ export class WikiSiteApp {
 			case 'pageError':
 				if (this.shownPageUri() === message.uri) {
 					this.main.removeAttribute('aria-busy');
-					this.toc.clear();
 					const title = 'This page could not be shown';
 					this.fill(messageView(title, message.message), `${title}. ${message.message}`);
 				}
@@ -290,7 +294,7 @@ export class WikiSiteApp {
 		this.shell.dataset.wikiTheme = highContrast ? 'vscode' : site.theme;
 	}
 
-	/** Follows a change of VS Code's colour theme or motion setting, drawing the page's diagrams again for it. */
+	/** Follows VS Code's colour theme and motion setting, drawing the page's diagrams again if their look changes. */
 	private followVsCode(): void {
 		if (!this.site) {
 			return;
@@ -298,9 +302,9 @@ export class WikiSiteApp {
 		this.setPalette(this.site);
 		const { dark, still } = this.diagramLook();
 		const redraw = this.drawnFor?.dark !== dark || this.drawnFor.still !== still;
-		if (this.page && redraw && this.main.querySelector('pre.mermaid')) {
-			this.keepScroll();
-			this.renderPage(this.page, undefined);
+		const body = this.main.querySelector<HTMLElement>('.page-body');
+		if (this.page && redraw && body) {
+			this.drawDiagrams(body);
 		}
 	}
 
@@ -386,11 +390,12 @@ export class WikiSiteApp {
 			this.search.focus();
 			return;
 		}
-		// While typing, Alt+Arrow belongs to the field: on macOS it moves by a word.
-		if (event.altKey && !typing && event.key === 'ArrowLeft') {
+		// On macOS, Option+Arrow moves by a word in a text field.
+		const movesByWord = typing && /^(Mac|iP)/.test(navigator.platform);
+		if (event.altKey && !movesByWord && event.key === 'ArrowLeft') {
 			event.preventDefault();
 			this.step(-1);
-		} else if (event.altKey && !typing && event.key === 'ArrowRight') {
+		} else if (event.altKey && !movesByWord && event.key === 'ArrowRight') {
 			event.preventDefault();
 			this.step(1);
 		} else if (event.key === 'Escape' && this.shell.dataset.navOpen === 'true') {
@@ -443,6 +448,9 @@ export class WikiSiteApp {
 			if (newTab) {
 				this.bridge.post({ type: 'openInNewTab', uri: link.dataset.uri });
 			} else {
+				if (this.search.element.contains(link)) {
+					this.leaveSearch();
+				}
 				this.go({ kind: 'page', uri: link.dataset.uri });
 				this.setNavOpen(false);
 			}
@@ -484,14 +492,14 @@ export class WikiSiteApp {
 		if (!route) {
 			return;
 		}
-		const used = document.activeElement;
+		const buttons = [this.backButton, this.forwardButton];
+		const [used, other] = direction < 0 ? buttons : buttons.reverse();
+		const held = document.activeElement === used;
 		this.show();
 
 		// A button that turns itself off loses the focus.
-		if (used === this.backButton && this.backButton.disabled) {
-			moveFocus(this.forwardButton);
-		} else if (used === this.forwardButton && this.forwardButton.disabled) {
-			moveFocus(this.backButton);
+		if (held && used.disabled) {
+			moveFocus(other);
 		}
 	}
 
@@ -505,6 +513,10 @@ export class WikiSiteApp {
 		const route = this.history.current ?? { kind: 'home' };
 		const uri = this.shownPageUri();
 		if (uri) {
+			if (this.page?.uri !== uri) {
+				// Emptied, so a page with the same title as the last one is read out too.
+				this.say('');
+			}
 			this.page = undefined;
 			this.nav.setActive(uri);
 			this.main.setAttribute('aria-busy', 'true');
@@ -516,7 +528,6 @@ export class WikiSiteApp {
 		this.page = undefined;
 		this.main.removeAttribute('aria-busy');
 		this.nav.setActive(undefined);
-		this.toc.clear();
 		if (route.kind === 'search') {
 			this.search.setQuery(route.query);
 			this.fill(loadingView(`Searching for “${route.query}”…`));
@@ -535,13 +546,14 @@ export class WikiSiteApp {
 	}
 
 	/**
-	 * Replaces the main area and announces it. Focus inside what is replaced moves to the new title.
+	 * Replaces the main area, clears its outline, and announces it. Focus in either moves to the new title.
 	 *
 	 * @param view The new contents
 	 * @param said What a screen reader says of it
 	 */
 	private fill(view: HTMLElement, said = view.textContent ?? ''): void {
-		const held = this.main.contains(document.activeElement);
+		const held = document.activeElement?.closest('.wiki-main, .wiki-toc');
+		this.toc.clear();
 		this.main.replaceChildren(view);
 		if (held) {
 			moveFocus(this.mainTitle());
@@ -552,6 +564,11 @@ export class WikiSiteApp {
 	/** The title of what is shown, or the main area while it has none. */
 	private mainTitle(): HTMLElement {
 		return this.main.querySelector<HTMLElement>('.page-title') ?? this.main;
+	}
+
+	/** Moves the focus from the search field to the main area, where the page or results chosen appear. */
+	private leaveSearch(): void {
+		moveFocus(this.mainTitle());
 	}
 
 	/** Has a screen reader read a message, unless it is the one read last. */
@@ -601,8 +618,10 @@ export class WikiSiteApp {
 	/** Stops work the shown page started before something replaces it. */
 	private release(): void {
 		this.media.release();
-		this.releasePage?.();
-		this.releasePage = undefined;
+		this.stopDrawing?.();
+		this.stopDrawing = undefined;
+		this.stopWatching?.();
+		this.stopWatching = undefined;
 	}
 
 	private renderPage(page: PageData, fragment: string | undefined): void {
@@ -629,8 +648,15 @@ export class WikiSiteApp {
 			this.main.scrollTop = 0;
 		}
 
+		this.drawDiagrams(body);
+		this.stopWatching = watchScrollers(body);
+	}
+
+	/** Draws a page's diagrams, or draws them again, for the current colour theme and motion setting. */
+	private drawDiagrams(body: HTMLElement): void {
+		this.stopDrawing?.();
 		this.drawnFor = this.diagramLook();
-		const stopDrawing = renderMermaid(body, {
+		this.stopDrawing = renderMermaid(body, {
 			src: this.options.mermaidSrc,
 			nonce: this.options.nonce,
 			...this.drawnFor,
@@ -644,11 +670,6 @@ export class WikiSiteApp {
 				this.listenForClicks(diagram);
 			},
 		});
-		const stopWatching = watchScrollers(body);
-		this.releasePage = () => {
-			stopDrawing();
-			stopWatching();
-		};
 	}
 
 	private diagramLook(): { dark: boolean; still: boolean } {

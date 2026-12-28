@@ -71,6 +71,58 @@ describe('Branding and themes', () => {
 		cy.get(byTestId('main')).invoke('scrollTop').should('equal', 300);
 	});
 
+	it('keeps the focus and what is in view while it redraws a diagram for another colour theme', () => {
+		cy.openSite();
+		cy.showMarkdown(
+			`# Atlas Docs\n\n\`\`\`mermaid\nflowchart TB\n  A --> B --> C --> D --> E --> F\n\`\`\`\n\n[Below](#below)\n\n${'Filler.\n\n'.repeat(60)}`,
+		);
+		cy.get<HTMLIFrameElement>('pre.mermaid.mermaid-rendered iframe', { timeout: 15000 }).then(([drawn]) => {
+			cy.contains('.page-body a', 'Below').scrollIntoView().focus();
+			cy.contains('.page-body a', 'Below').then(([link]) => {
+				const { top } = link.getBoundingClientRect();
+				cy.get('body').invoke('attr', 'class', 'vscode-dark');
+				cy.get('pre.mermaid iframe', { timeout: 15000 })
+					.should('have.length', 1)
+					.and(([frame]) => expect(frame).not.to.equal(drawn));
+				cy.contains('.page-body a', 'Below')
+					.should('have.focus')
+					.and(([shown]) => expect(shown.getBoundingClientRect().top).to.be.closeTo(top, 1));
+			});
+		});
+	});
+
+	it('keeps the focus on a diagram it redraws', () => {
+		cy.openSite();
+		cy.showMarkdown(
+			'# Atlas Docs\n\n```mermaid\nflowchart LR\n  A --> B\n  click A href "https://example.com"\n```\n',
+		);
+		cy.get<HTMLIFrameElement>('pre.mermaid.mermaid-rendered iframe', { timeout: 15000 }).then(([drawn]) => {
+			drawn.focus();
+			cy.get('body').invoke('attr', 'class', 'vscode-dark');
+			cy.get('pre.mermaid iframe', { timeout: 15000 })
+				.should('have.length', 1)
+				.and(([frame]) => {
+					expect(frame).not.to.equal(drawn);
+					expect(frame.ownerDocument.activeElement).to.equal(frame);
+				});
+		});
+	});
+
+	it('does not read a page’s loaded images again for another colour theme', () => {
+		cy.openSite({ source: 'repository', page: 'docs/architecture.md' });
+		cy.get(byTestId('load-media')).click();
+		cy.get('img[alt="Data flow"]').should('exist');
+		cy.get<HTMLIFrameElement>('pre.mermaid.mermaid-rendered iframe', { timeout: 15000 }).then(([drawn]) => {
+			cy.clearPosted();
+			cy.get('body').invoke('attr', 'class', 'vscode-dark');
+			cy.get('pre.mermaid.mermaid-rendered iframe', { timeout: 15000 }).should(([frame]) => {
+				expect(frame).not.to.equal(drawn);
+			});
+			cy.hostReceived('loadMedia').should('have.length', 0);
+			cy.get('img[alt="Data flow"]').should('exist');
+		});
+	});
+
 	it('loads a custom stylesheet after the theme, so its variables win', () => {
 		cy.openSite({ theme: 'paper', customCss: '1' });
 		cy.get('link[data-custom-css]').should('have.attr', 'href', 'http://localhost:5179/fixtures/custom.css');

@@ -111,8 +111,6 @@ body.vscode-high-contrast {
 
 /* VS Code gives a light high-contrast theme both high-contrast classes. */
 body.vscode-high-contrast.vscode-high-contrast-light {
-	--vscode-font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
-	--vscode-editor-font-family: Menlo, Monaco, 'Courier New', monospace;
 	--vscode-editor-background: #ffffff;
 	--vscode-editor-foreground: #292929;
 	--vscode-descriptionForeground: rgba(41, 41, 41, 0.7);

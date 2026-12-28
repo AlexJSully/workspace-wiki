@@ -58,7 +58,7 @@ export class SearchBox {
 		this.input.addEventListener('keydown', (event) => this.onKey(event));
 		// Wait so a click on a suggestion lands before the list goes.
 		this.input.addEventListener('blur', () => setTimeout(() => this.close(), 150));
-		// A suggestion is a page link the app's own click handler follows; the list only has to close.
+		// The app's own click handler opens the suggestion clicked; the list only has to close.
 		this.list.addEventListener('click', () => this.close());
 	}
 
@@ -127,24 +127,18 @@ export class SearchBox {
 		this.activeIndex = -1;
 		this.list.replaceChildren();
 
-		this.suggestions.forEach((node, index) => {
+		for (const node of this.suggestions) {
 			const item = el('li', 'suggestion');
-			item.id = `${OPTION_ID}${index}`;
-			item.setAttribute('role', 'option');
-			item.setAttribute('aria-selected', 'false');
 			const link = pageLink('suggestion-link', node.uri);
 			// An option holds no link of its own; the app's click handler reads `data-uri`.
 			link.removeAttribute('href');
 			link.append(el('span', 'suggestion-title', node.title), el('span', 'suggestion-path', node.path));
 			item.append(link);
 			this.list.append(item);
-		});
+		}
 
 		if (query) {
 			const item = el('li', 'suggestion suggestion-all', `Search all pages for “${query}”`);
-			item.id = `${OPTION_ID}${this.suggestions.length}`;
-			item.setAttribute('role', 'option');
-			item.setAttribute('aria-selected', 'false');
 			item.addEventListener('mousedown', (event) => {
 				event.preventDefault();
 				this.close();
@@ -152,6 +146,11 @@ export class SearchBox {
 			});
 			this.list.append(item);
 		}
+		[...this.list.children].forEach((item, index) => {
+			item.id = `${OPTION_ID}${index}`;
+			item.setAttribute('role', 'option');
+			item.setAttribute('aria-selected', 'false');
+		});
 
 		const open = this.list.childElementCount > 0;
 		this.list.hidden = !open;

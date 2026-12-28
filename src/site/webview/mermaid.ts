@@ -1,4 +1,4 @@
-import { el } from './dom';
+import { el, moveFocus } from './dom';
 import { loadScript } from './loadScript';
 
 /** The global the Mermaid browser bundle defines. */
@@ -26,6 +26,9 @@ interface Workshop {
 
 /** The one {@link Workshop}, opened by the first page that has a diagram. */
 let workshop: Promise<Workshop> | undefined;
+
+/** The source of each block drawn, which its drawing replaces, for drawing it again. */
+const sources = new WeakMap<HTMLElement, Node>();
 
 /**
  * Adds an empty document to the page in a frame, under the page's own Content Security Policy.
@@ -86,9 +89,11 @@ async function openWorkshop(src: string, nonce: string | undefined): Promise<Wor
  * @returns The drawing
  */
 async function draw({ frame, body, mermaid }: Workshop, block: HTMLElement): Promise<SVGSVGElement> {
+	const source = sources.get(block) ?? block.cloneNode(true);
+	sources.set(block, source);
 	const node = body.ownerDocument.createElement('div');
 	// Copied as nodes: sanitized HTML that is written out and parsed again can come back as something else.
-	node.append(...body.ownerDocument.importNode(block, true).childNodes);
+	node.append(...body.ownerDocument.importNode(source, true).childNodes);
 	body.append(node);
 	try {
 		// Some diagrams, such as Gantt charts, are laid out to the width they are given.
@@ -127,15 +132,20 @@ function fitToContent(svg: SVGSVGElement): void {
 }
 
 /**
- * Shows a drawing in place of its block's source, in a frame of its own that cannot run script.
+ * Puts a drawing in a frame of its own that cannot run script, hidden after what its block shows.
  *
  * @param block The diagram's block
  * @param svg The drawing
  * @param name What to call the diagram when it has no title of its own
  * @param still Whether to stop its animations
- * @returns The body of the frame
+ * @returns The frame
  */
-async function show(block: HTMLElement, svg: SVGSVGElement, name: string, still: boolean): Promise<HTMLElement> {
+async function frameDrawing(
+	block: HTMLElement,
+	svg: SVGSVGElement,
+	name: string,
+	still: boolean,
+): Promise<HTMLIFrameElement> {
 	const { width, height } = svg.viewBox.baseVal;
 	const frame = el('iframe');
 	frame.setAttribute('sandbox', 'allow-same-origin');
@@ -147,7 +157,7 @@ async function show(block: HTMLElement, svg: SVGSVGElement, name: string, still:
 	frame.style.maxWidth = svg.style.maxWidth || `${width}px`;
 	frame.style.aspectRatio = `${width} / ${height}`;
 
-	block.replaceChildren();
+	frame.style.display = 'none';
 	const doc = await openFrame(frame, block, still);
 	doc.body.append(svg);
 	// Mermaid shows a node's tooltip in the document it draws in, which is hidden.
@@ -157,7 +167,24 @@ async function show(block: HTMLElement, svg: SVGSVGElement, name: string, still:
 		node.prepend(tooltip);
 	}
 	passOnEvents(frame, doc);
-	return doc.body;
+	return frame;
+}
+
+/**
+ * Shows a frame in place of its block's source or earlier drawing, taking over the focus of the latter.
+ *
+ * @param block The diagram's block
+ * @param frame The frame, already in the block
+ */
+function reveal(block: HTMLElement, frame: HTMLIFrameElement): void {
+	const held = block.contains(document.activeElement);
+	// The frame stays where it is, since moving one empties it.
+	[...block.childNodes].filter((node) => node !== frame).forEach((node) => node.remove());
+	frame.style.display = '';
+	block.classList.add('mermaid-rendered');
+	if (held) {
+		moveFocus(frame);
+	}
 }
 
 /**
@@ -204,14 +231,17 @@ export interface MermaidOptions {
 /**
  * Draws every Mermaid block in a container, one at a time, each in a frame so that the CSS a diagram
  * writes cannot match the local paths in the site's links and send them to a website. A block that
- * fails keeps its source text and gains the error, rather than vanishing.
+ * fails keeps its source text and gains the error, rather than vanishing. Called again, it replaces each
+ * drawing once the new one is ready.
  *
  * @param container The rendered page
  * @param options What the page supplies
- * @returns Stops drawing the remaining diagrams; the caller calls it when the page is replaced
+ * @returns Stops drawing the remaining diagrams; the caller calls it when the page is replaced or drawn again
  */
 export function renderMermaid(container: HTMLElement, { src, nonce, dark, still, onDraw }: MermaidOptions): () => void {
-	const blocks = [...container.querySelectorAll<HTMLElement>('pre.mermaid')];
+	const blocks = [...container.querySelectorAll<HTMLElement>('pre.mermaid')]
+		.map((block, index) => ({ block, name: `Diagram ${index + 1}` }))
+		.filter(({ block }) => !block.classList.contains('mermaid-failed'));
 	let cancelled = false;
 	if (blocks.length === 0 || !src) {
 		return () => undefined;
@@ -233,14 +263,19 @@ export function renderMermaid(container: HTMLElement, { src, nonce, dark, still,
 				// Added to the settings a diagram cannot change.
 				secure: ['themeCSS', 'fontFamily', 'altFontFamily', 'dompurifyConfig'],
 			});
-			for (const [index, block] of blocks.entries()) {
+			for (const { block, name } of blocks) {
 				try {
 					const svg = await draw(opened, block);
 					if (cancelled) {
 						return;
 					}
-					onDraw(await show(block, svg, `Diagram ${index + 1}`, still));
-					block.classList.add('mermaid-rendered');
+					const frame = await frameDrawing(block, svg, name, still);
+					if (cancelled) {
+						frame.remove();
+						return;
+					}
+					reveal(block, frame);
+					onDraw(svg.ownerDocument.body);
 				} catch (error) {
 					if (cancelled) {
 						return;
@@ -252,7 +287,7 @@ export function renderMermaid(container: HTMLElement, { src, nonce, dark, still,
 			// The next page with a diagram tries again.
 			workshop = undefined;
 			if (!cancelled) {
-				blocks.forEach((block) => markFailed(block, error));
+				blocks.forEach(({ block }) => markFailed(block, error));
 			}
 		}
 	})();

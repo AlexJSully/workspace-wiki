@@ -1,7 +1,4 @@
-import { pages } from '../../src/site/webview/harness/fixtures';
-
 const ROOT = 'file:///workspace-root';
-const README = pages('http://localhost:5179').get(`${ROOT}/README.md`)!;
 
 /** Code in every syntax token colour, with a line and a table wide enough to scroll. */
 const EVERY_TOKEN = `# Tokens
@@ -30,16 +27,6 @@ export class Scanner extends Base<string> { private limit: number = 42; scan(roo
 `;
 
 /**
- * Shows the home page with other Markdown.
- *
- * @param content The Markdown
- */
-function showMarkdown(content: string): void {
-	cy.get(byTestId('page-title')).should('have.text', 'Atlas Docs');
-	cy.hostSends({ type: 'page', page: { ...README, content } });
-}
-
-/**
  * Emulates operating system display settings, such as forced colours.
  *
  * @param settings Media features and their values; none returns to the defaults
@@ -59,6 +46,21 @@ function expectTargetSize($element: JQuery<HTMLElement>): void {
 	const { width, height } = $element[0].getBoundingClientRect();
 	expect(width, 'width').to.be.at.least(24);
 	expect(height, 'height').to.be.at.least(24);
+}
+
+/**
+ * Builds a check that a mark drawn with a pseudo-element shows against the page.
+ *
+ * @param pseudo The pseudo-element, such as `::before`
+ * @returns The check of the element it belongs to
+ */
+function expectVisibleMark(pseudo: string): ($element: JQuery<HTMLElement>) => void {
+	return ($element) => {
+		const mark = getComputedStyle($element[0], pseudo);
+		const page = getComputedStyle($element[0].ownerDocument.querySelector('.wiki')!);
+		expect(mark.display, 'display').not.to.equal('none');
+		expect(mark.backgroundColor, 'colour').not.to.equal(page.backgroundColor);
+	};
 }
 
 describe('Accessibility', () => {
@@ -82,7 +84,7 @@ describe('Accessibility', () => {
 
 			it(`has no violations on code, tables, and open suggestions in the ${theme} theme over a ${vscode} VS Code theme`, () => {
 				cy.openSite({ theme, vscode });
-				showMarkdown(`${EVERY_TOKEN}\n\`\`\`mermaid\nnot a diagram\n\`\`\`\n`);
+				cy.showMarkdown(`${EVERY_TOKEN}\n\`\`\`mermaid\nnot a diagram\n\`\`\`\n`);
 				cy.get('.mermaid-error', { timeout: 15000 }).should('exist');
 				cy.get(byTestId('search-input')).type('a{downArrow}');
 				cy.get('.suggestion[aria-selected="true"]').should('be.visible');
@@ -141,7 +143,7 @@ describe('Accessibility', () => {
 		it('stays in the page when a save renders it again', () => {
 			cy.openSite();
 			cy.contains('.page-body a', 'getting started').focus();
-			showMarkdown('# Saved\n');
+			cy.showMarkdown('# Saved\n');
 			cy.get(byTestId('page-title')).should('have.text', 'Saved').and('have.focus');
 		});
 
@@ -149,7 +151,7 @@ describe('Accessibility', () => {
 			cy.openSite();
 			cy.contains('.page-body a', 'getting started').focus();
 			cy.document().then((doc) => cy.stub(doc, 'hasFocus').returns(false));
-			showMarkdown('# Saved\n');
+			cy.showMarkdown('# Saved\n');
 			cy.get(byTestId('page-title')).should('have.text', 'Saved').and('not.have.focus');
 		});
 
@@ -169,6 +171,27 @@ describe('Accessibility', () => {
 				cy.get(link).focus().click();
 				cy.get('#install').should('have.focus');
 			});
+		});
+
+		it('moves to a bare anchor, which cannot take the focus on its own', () => {
+			cy.openSite();
+			cy.showMarkdown('# Anchors\n\n[To the spot](#spot)\n\n<a id="spot"></a>The spot\n');
+			cy.contains('.page-body a', 'To the spot').focus().click();
+			cy.get('#spot').should('have.focus');
+		});
+
+		it('moves from the outline to the title of the page that replaces its page', () => {
+			cy.openSite();
+			cy.contains(byTestId('nav-link'), 'Getting Started').click();
+			cy.contains('.toc-link', 'First run').focus().type('{alt}{leftArrow}');
+			cy.get(byTestId('page-title')).should('have.text', 'Atlas Docs').and('have.focus');
+		});
+
+		it('moves to the title of the page a suggestion opens', () => {
+			cy.openSite();
+			cy.get(byTestId('search-input')).type('getting');
+			cy.get('.suggestion-link').first().click();
+			cy.get(byTestId('page-title')).should('have.text', 'Getting Started').and('have.focus');
 		});
 
 		it('moves to the heading a link to another page names', () => {
@@ -199,11 +222,22 @@ describe('Accessibility', () => {
 				cy.viewport(600, 800);
 				cy.openSite();
 				cy.get(byTestId('nav-toggle')).click();
-				cy.contains(byTestId('nav-link'), 'Getting Started').focus();
+				cy.contains(byTestId('nav-link'), 'Getting Started').focus().should('have.focus');
 				close();
 				cy.get(byTestId('nav')).should('not.be.visible');
 				cy.get(byTestId('nav-toggle')).should('have.focus');
 			});
+		});
+
+		it('keeps the navigation toggle a Tab stop after a page is chosen in a window made wide', () => {
+			cy.viewport(600, 800);
+			cy.openSite();
+			cy.get(byTestId('nav-toggle')).click();
+			cy.viewport(1280, 800);
+			cy.contains(byTestId('nav-link'), 'Getting Started').focus().click();
+			cy.get(byTestId('page-title')).should('have.text', 'Getting Started');
+			cy.viewport(600, 800);
+			cy.get(byTestId('nav-toggle')).should('be.visible').and('have.prop', 'tabIndex', 0);
 		});
 
 		it('skips the navigation with the first Tab stop', () => {
@@ -231,12 +265,16 @@ describe('Accessibility', () => {
 
 		it('shows a white ring on the teal header', () => {
 			cy.openSite({ theme: 'lagoon' });
-			cy.get(byTestId('brand')).focus().should('have.css', 'outline-color', 'rgb(255, 255, 255)');
+			cy.get(byTestId('brand'))
+				.focus()
+				.should('have.css', 'outline-color', 'rgb(255, 255, 255)')
+				.and('have.css', 'outline-style', 'solid')
+				.and('have.css', 'outline-width', '2px');
 		});
 
 		it('stops at a diagram only when it holds a link', () => {
 			cy.openSite();
-			showMarkdown(
+			cy.showMarkdown(
 				[
 					'# Diagrams',
 					'```mermaid\nflowchart LR\n  A --> B\n```',
@@ -252,7 +290,7 @@ describe('Accessibility', () => {
 	describe('names, roles, and announcements', () => {
 		it('makes code and tables a named Tab stop only while they scroll', () => {
 			cy.openSite();
-			showMarkdown(EVERY_TOKEN);
+			cy.showMarkdown(EVERY_TOKEN);
 			cy.get('.table-scroll')
 				.should('have.attr', 'tabindex', '0')
 				.and('have.attr', 'aria-label', 'Scrollable table');
@@ -269,11 +307,19 @@ describe('Accessibility', () => {
 			cy.get('.code-block').first().should('not.have.attr', 'role');
 		});
 
+		it('makes code a Tab stop when a wider font makes it scroll', () => {
+			cy.openSite();
+			cy.showMarkdown('# Code\n\n```ts\nexport const answer = 42;\n```\n');
+			cy.get('.code-block').should('not.have.attr', 'tabindex');
+			cy.get('.code-block code').invoke('css', 'letter-spacing', '4em');
+			cy.get('.code-block').should('have.attr', 'tabindex', '0');
+		});
+
 		it('keeps the role and name a document gives its own preformatted text', () => {
 			const drawing = (id: string, text: string) =>
 				`<pre id="${id}" role="img" aria-label="Client and server">${text}</pre>`;
 			cy.openSite();
-			showMarkdown(`# Drawings\n\n${drawing('fits', 'a')}\n\n${drawing('scrolls', 'a-'.repeat(300))}\n`);
+			cy.showMarkdown(`# Drawings\n\n${drawing('fits', 'a')}\n\n${drawing('scrolls', 'a-'.repeat(300))}\n`);
 			cy.get('#scrolls').should('have.attr', 'tabindex', '0');
 			cy.get('#fits').should('not.have.attr', 'tabindex');
 			['#fits', '#scrolls'].forEach((id) => {
@@ -288,6 +334,19 @@ describe('Accessibility', () => {
 			cy.title().should('equal', 'Getting Started');
 		});
 
+		it('announces the page shown when the last one had the same title', () => {
+			const said: (string | null)[] = [];
+			cy.openSite();
+			cy.showMarkdown('# Getting Started\n', { title: 'Getting Started' });
+			cy.get('[role="status"]')
+				.should('have.text', 'Getting Started')
+				.then(($status) => {
+					new MutationObserver(() => said.push($status.text())).observe($status[0], { childList: true });
+				});
+			cy.contains(byTestId('nav-link'), 'Getting Started').click();
+			cy.wrap(said).should('include', 'Getting Started');
+		});
+
 		it('announces how many pages a search found', () => {
 			cy.openSite({ stream: '1' });
 			cy.get(byTestId('search-input')).type('scanner{enter}');
@@ -297,6 +356,9 @@ describe('Accessibility', () => {
 				'have.text',
 				'No pages match. Try fewer or different words. 2 pages could be searched by title and path only.',
 			);
+			const result = { uri: `${ROOT}/README.md`, title: 'README', path: 'README.md', snippet: '', ranges: [] };
+			cy.hostSends({ type: 'searchResults', query: 'scanner', results: [result] });
+			cy.get('[role="status"]').should('have.text', '1 page matches.');
 		});
 
 		it('announces a page that cannot be shown', () => {
@@ -310,18 +372,21 @@ describe('Accessibility', () => {
 
 		it('announces that media could not be loaded', () => {
 			cy.openSite();
-			cy.get(byTestId('page-title')).should('have.text', 'Atlas Docs');
-			cy.hostSends({
-				type: 'page',
-				page: { ...README, external: true, content: '# Media\n\n![Gone](gone.png)\n' },
-			});
+			cy.showMarkdown('# Media\n\n![Gone](gone.png)\n', { external: true });
 			cy.get(byTestId('load-media')).click();
 			cy.get('[role="status"]').should('have.text', 'Some images could not be loaded.');
 		});
 
 		it('marks the heading being read in the outline for a screen reader', () => {
+			cy.viewport(1280, 400);
 			cy.openSite({ page: 'docs/architecture.md' });
-			cy.get('.toc-link[aria-current="location"]').should('have.length', 1).and('have.class', 'active');
+			['Overview', 'Scanner'].forEach((heading) => {
+				cy.contains('.toc-link', heading).click();
+				cy.get('.toc-link[aria-current="location"]')
+					.should('have.length', 1)
+					.and('have.text', heading)
+					.and('have.class', 'active');
+			});
 		});
 	});
 
@@ -336,6 +401,9 @@ describe('Accessibility', () => {
 				cy.contains('.toc-link', 'Code').click();
 				cy.get(`${byTestId('toc')} details`).should('not.have.attr', 'open');
 				cy.get('#code').should('be.visible').and('have.focus');
+				cy.get(byTestId('main')).should(([main]) => {
+					expect(main.scrollWidth).to.equal(main.clientWidth);
+				});
 				cy.document().should((doc) => expect(doc.documentElement.scrollWidth).to.be.at.most(width));
 			});
 		});
@@ -369,7 +437,15 @@ describe('Accessibility', () => {
 			cy.get(`${byTestId('breadcrumbs')} a`).should(expectTargetSize);
 			cy.get(byTestId('nav-toggle')).should(expectTargetSize);
 			cy.get(byTestId('history-back')).should(expectTargetSize);
-			cy.get(`${byTestId('toc')} summary`).should(expectTargetSize);
+			cy.get(`${byTestId('toc')} summary`)
+				.should(expectTargetSize)
+				.click();
+			cy.get('.toc-link').should('have.length', 6).each(expectTargetSize);
+			cy.get(byTestId('nav-toggle')).click();
+			cy.get(`${byTestId('nav')} a:visible, ${byTestId('nav')} button:visible`)
+				.should('have.length.greaterThan', 4)
+				.each(expectTargetSize);
+			cy.get(byTestId('nav-toggle')).click();
 			cy.get(byTestId('search-input')).type('scanner{enter}');
 			cy.get('.result-title').should(expectTargetSize);
 		});
@@ -384,14 +460,13 @@ describe('Accessibility', () => {
 			cy.window().should((win) => expect(win.matchMedia('(forced-colors: active)').matches).to.equal(true));
 
 			cy.diagram().find('.flowchart-link').should('have.css', 'stroke', 'rgb(211, 211, 211)');
-			cy.get(`${byTestId('nav-link')}[aria-current="page"]`).should(($link) => {
-				const bar = getComputedStyle($link[0], '::before');
-				const page = getComputedStyle($link[0].ownerDocument.querySelector('.wiki')!);
-				expect(bar.display).to.equal('block');
-				expect(bar.backgroundColor).not.to.equal(page.backgroundColor);
-			});
+			cy.get(`${byTestId('nav-link')}[aria-current="page"]`).should(expectVisibleMark('::before'));
 			cy.get(byTestId('search-input')).type('a{downArrow}');
 			cy.get('.suggestion[aria-selected="true"]').should('have.css', 'outline-style', 'solid');
+
+			cy.get(byTestId('brand')).click();
+			cy.contains(`${byTestId('nav-link')}[aria-current="page"]`, 'README').should(expectVisibleMark('::before'));
+			cy.contains('.page-body a', 'Example site').should(expectVisibleMark('::after'));
 		});
 
 		const animated = '# Moving\n\n```mermaid\nflowchart LR\n  A e1@--> B\n  e1@{ animate: true }\n```\n';
@@ -408,16 +483,28 @@ describe('Accessibility', () => {
 				emulateMedia(features);
 				cy.openSite();
 				cy.get('body').invoke('addClass', className);
-				showMarkdown(animated);
+				cy.showMarkdown(animated);
 				cy.diagram().find('.flowchart-link').should('have.css', 'animation-name', 'none');
 				cy.get('.chevron').first().should('have.css', 'transition-property', 'none');
+				cy.get(byTestId('page-title'))
+					.invoke('addClass', 'target-flash')
+					.should('have.css', 'animation-name', 'none');
 			});
 		});
 
-		it('animates a diagram that asks for it otherwise', () => {
+		it('animates a diagram that asks for it otherwise, until VS Code asks for reduced motion', () => {
 			cy.openSite();
-			showMarkdown(animated);
+			cy.showMarkdown(animated);
 			cy.diagram().find('.flowchart-link').should('not.have.css', 'animation-name', 'none');
+			cy.get(byTestId('page-title'))
+				.invoke('addClass', 'target-flash')
+				.should('have.css', 'animation-name', 'target-flash');
+
+			cy.get('body').invoke('addClass', 'vscode-reduce-motion');
+			cy.get<HTMLIFrameElement>('pre.mermaid iframe').should(($frame) => {
+				const link = $frame[0].contentDocument?.querySelector('.flowchart-link');
+				expect(link && getComputedStyle(link).animationName).to.equal('none');
+			});
 		});
 	});
 });

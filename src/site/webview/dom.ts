@@ -1,5 +1,5 @@
 /**
- * Small element builders the Wiki Site's views share.
+ * Small helpers the Wiki Site's webview shares: element builders, keyboard focus, and page counts.
  */
 import { contextJson } from './helpers';
 
@@ -53,7 +53,8 @@ export function moveFocus(target: HTMLElement): void {
 	if (!document.hasFocus()) {
 		return;
 	}
-	if (target.tabIndex < 0) {
+	// A link without an address reports a `tabIndex` of 0, but cannot take the focus.
+	if (target.tabIndex < 0 || target.matches('a:not([href], [tabindex])')) {
 		target.tabIndex = -1;
 	}
 	target.focus({ preventScroll: true });

@@ -28,7 +28,9 @@ describe('Search', () => {
 
 		cy.get(byTestId('search-input')).type('{downArrow}');
 		cy.get('.suggestion').first().should('have.attr', 'aria-selected', 'true');
-		cy.get(byTestId('search-input')).type('{upArrow}{enter}');
+		cy.get(byTestId('search-input')).type('{upArrow}{upArrow}');
+		cy.get('.suggestion').eq(-2).should('have.attr', 'aria-selected', 'true');
+		cy.get(byTestId('search-input')).type('{downArrow}{enter}');
 		cy.get(byTestId('search-results')).should('contain.text', 'Results for “arch”');
 	});
 
@@ -92,7 +94,8 @@ describe('Search', () => {
 		cy.get(byTestId('search-input')).should('have.focus');
 	});
 
-	it('focuses search with / and Ctrl+K', () => {
+	it('focuses search with / and Ctrl+K, and shows a hint for /', () => {
+		cy.get('.search-shortcut').should('be.visible');
 		cy.get('body').type('/');
 		cy.focused().should('have.attr', 'data-testid', 'search-input');
 		cy.focused().blur();

@@ -79,7 +79,7 @@ The harness reads URL parameters:
 | `stream`    | `1`                                  | No tree; a search gets only `searchPending`         |
 | `source`    | `repository`                         | Shows a repository, under its stricter image policy |
 
-Specs drive it through four commands: `cy.openSite(params)`, `cy.hostSends(message)` to play a host message, `cy.hostReceived(type)` to read what the webview posted (it retries with the assertions chained after it), and `cy.a11yCheck()` to run axe. `byTestId(id)` builds a `[data-testid]` selector.
+Specs drive it through the commands in [`commands.ts`](../../cypress/support/commands.ts), among them `cy.openSite(params)`, `cy.hostSends(message)` to play a host message, `cy.showMarkdown(content)` to replace the home page's Markdown, `cy.hostReceived(type)` to read what the webview posted (it retries with the assertions chained after it), and `cy.a11yCheck()` to run axe. `byTestId(id)` builds a `[data-testid]` selector.
 
 | Spec                                                               | Covers                                                                                  |
 | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |

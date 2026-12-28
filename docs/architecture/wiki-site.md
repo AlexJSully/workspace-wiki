@@ -162,7 +162,7 @@ A document whose first element is an `<h1>` keeps it as the page title. Otherwis
 | Click a link to a workspace file outside the wiki | Opens the file in its editor                                                                                                                                                                                                  |
 | Right click a page or link                        | VS Code's menu with the commands below                                                                                                                                                                                        |
 | `/` or Ctrl/Cmd+K                                 | Focuses search; `workspaceWiki.site.searchShortcut` turns `/` off                                                                                                                                                             |
-| Alt+Left / Alt+Right                              | Back / forward, except while typing in the search box                                                                                                                                                                         |
+| Alt+Left / Alt+Right                              | Back / forward. On macOS, Option+Arrow moves by a word while typing in the search box                                                                                                                                         |
 
 The right-click menu is contributed to `webview/context` in [`package.json`](../../package.json). Each element carries a `data-vscode-context` naming either a page (`webviewSection: "doc"`) or an external link (`webviewSection: "external"`):
 
@@ -173,15 +173,15 @@ A link written in a page carries its raw `href` and the page it is on, and the c
 
 ## Accessibility
 
-The site targets [WCAG 2.2](https://www.w3.org/TR/WCAG22/) level AA. [`accessibility.cy.ts`](../../cypress/e2e/accessibility.cy.ts) holds a test for each behaviour below.
+The site targets [WCAG 2.2](https://www.w3.org/TR/WCAG22/) level AA. [`accessibility.cy.ts`](../../cypress/e2e/accessibility.cy.ts) and, for colour theme changes, [`branding-themes.cy.ts`](../../cypress/e2e/branding-themes.cy.ts) test the behaviours below.
 
-- **Focus:** when what holds the focus is replaced, the focus moves to the title of what replaces it. A link to a heading moves it to that heading. [`moveFocus`](../../src/site/webview/dom.ts) does nothing while the reader is typing elsewhere in VS Code, so a save beside the site leaves the focus in the editor.
+- **Focus:** when what holds the focus is replaced, the focus moves to the title of what replaces it. A link to a heading moves it to that heading. Choosing a page or a search from the search box moves it to the title of what opens. [`moveFocus`](../../src/site/webview/dom.ts) does nothing while the reader is typing elsewhere in VS Code, so a save beside the site leaves the focus in the editor.
 - **Tab stops:** **Skip to content** is the first one. A code block or table is one only while it scrolls sideways, and a diagram only when it holds a link.
-- **Announcements:** one `role="status"` element says the page shown, the number of search results, and any error.
+- **Announcements:** one `role="status"` element says the page shown, the number of search results, and a page or image that could not be shown.
 - **Contrast:** the `vscode` theme mixes the text colour into muted text and into two syntax colours, because VS Code's light themes define those below 4.5:1.
 - **Zoom and narrow windows:** at 1100px and below, the outline moves above the page and stays closed until opened. At 760px and below, the navigation opens from a button.
 - **Display settings:** forced colours keep the marks for the current page, the selected suggestion, and external links. Reduced motion, from the operating system or from VS Code's `workbench.reduceMotion`, stops transitions and animated diagrams.
-- **Colour theme changes:** the site follows a VS Code theme change while it is open and draws the page's diagrams again when it switches between light and dark.
+- **Colour theme changes:** the site follows a VS Code theme change while it is open and draws the page's diagrams again in place when it switches between light and dark. The page itself is not rendered again, so the focus and scroll position stay.
 
 Skipped heading levels and missing image descriptions in a document are shown as written.
 

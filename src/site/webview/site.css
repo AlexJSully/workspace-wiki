@@ -264,8 +264,8 @@ body {
 	outline-color: var(--wiki-header-focus);
 }
 
-/* Above the header until the first Tab stop reaches it. */
-.skip-link {
+/* The first Tab stop, kept above the window until it has the focus. */
+.wiki .skip-link {
 	position: absolute;
 	top: 0.5rem;
 	left: 0.75rem;
@@ -274,11 +274,8 @@ body {
 	border: 1px solid var(--wiki-border);
 	border-radius: 0.4rem;
 	background: var(--wiki-bg);
-	font-weight: 600;
-}
-
-.wiki .skip-link {
 	color: var(--wiki-fg);
+	font-weight: 600;
 }
 
 .skip-link:not(:focus) {
@@ -556,8 +553,10 @@ body {
 	background: var(--wiki-accent);
 }
 
-.nav-list:not(.nav-group) > .nav-item > .nav-link[aria-current='page']::before {
-	display: none;
+@media not (forced-colors: active) {
+	.nav-list:not(.nav-group) > .nav-item > .nav-link[aria-current='page']::before {
+		display: none;
+	}
 }
 
 .chevron {
@@ -847,6 +846,12 @@ body {
 .table-scroll,
 .page-body pre:not(.mermaid) {
 	overflow-x: auto;
+}
+
+/* As wide as its longest line, so a change of font changes the size `watchScrollers` watches. */
+.page-body pre:not(.mermaid) > code {
+	display: block;
+	width: fit-content;
 }
 
 .page-body table {
@@ -1276,8 +1281,7 @@ body.vscode-reduce-motion .wiki *::after {
 
 /* Forced colours drop every background and paint every border, so marks made of either name system colours. */
 @media (forced-colors: active) {
-	.wiki .nav-link[aria-current='page']::before {
-		display: block;
+	.nav-link[aria-current='page']::before {
 		background: Highlight;
 	}
 

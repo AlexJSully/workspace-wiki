@@ -1,14 +1,10 @@
-import { pages } from '../../src/site/webview/harness/fixtures';
-
 /**
  * Replaces the shown page with one holding only the given diagrams.
  *
  * @param diagrams The source of each diagram
  */
 function showDiagrams(diagrams: string[]): void {
-	const readme = pages('http://localhost:5179').get('file:///workspace-root/README.md')!;
-	const content = `# Atlas Docs\n\n${diagrams.map((source) => `\`\`\`mermaid\n${source}\n\`\`\``).join('\n\n')}\n`;
-	cy.hostSends({ type: 'page', page: { ...readme, content } });
+	cy.showMarkdown(`# Atlas Docs\n\n${diagrams.map((source) => `\`\`\`mermaid\n${source}\n\`\`\``).join('\n\n')}\n`);
 }
 
 describe('Rendering', () => {
@@ -55,8 +51,7 @@ describe('Rendering', () => {
 
 	it('scrolls a long line of indented code on its own, not the page', () => {
 		cy.openSite();
-		const readme = pages('http://localhost:5179').get('file:///workspace-root/README.md')!;
-		cy.hostSends({ type: 'page', page: { ...readme, content: `# Indented\n\n    ${'long '.repeat(300)}\n` } });
+		cy.showMarkdown(`# Indented\n\n    ${'long '.repeat(300)}\n`);
 		cy.get(`${byTestId('page-body')} pre`).should(($pre) => {
 			expect($pre[0].scrollWidth).to.be.greaterThan($pre[0].clientWidth);
 		});
@@ -181,9 +176,8 @@ describe('Rendering', () => {
 
 	it('removes image maps, whose links would skip the site’s own checks', () => {
 		cy.openSite();
-		const readme = pages('http://localhost:5179').get('file:///workspace-root/README.md')!;
 		const map = '<map name="m"><area shape="rect" coords="0,0,9,9" href="https://evil.example/"></map>';
-		cy.hostSends({ type: 'page', page: { ...readme, content: `# Atlas Docs\n\n<p id="map">Map ${map}</p>\n` } });
+		cy.showMarkdown(`# Atlas Docs\n\n<p id="map">Map ${map}</p>\n`);
 
 		cy.get('#map').should('contain.text', 'Map').find('map, area').should('not.exist');
 	});
