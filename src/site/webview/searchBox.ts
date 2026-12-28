@@ -18,6 +18,7 @@ export class SearchBox {
 	readonly element: HTMLElement;
 	private readonly input: HTMLInputElement;
 	private readonly list: HTMLUListElement;
+	private readonly shortcut: HTMLElement;
 	private files: SiteNode[] = [];
 	private suggestions: SiteNode[] = [];
 	private activeIndex = -1;
@@ -41,8 +42,8 @@ export class SearchBox {
 		this.input.spellcheck = false;
 		this.input.dataset.testid = 'search-input';
 
-		const shortcut = el('kbd', 'search-shortcut', '/');
-		shortcut.setAttribute('aria-hidden', 'true');
+		this.shortcut = el('kbd', 'search-shortcut', '/');
+		this.shortcut.setAttribute('aria-hidden', 'true');
 
 		this.list = el('ul', 'suggestions');
 		this.list.id = LIST_ID;
@@ -51,7 +52,7 @@ export class SearchBox {
 		this.list.dataset.testid = 'search-suggestions';
 		this.list.hidden = true;
 
-		this.element.append(this.input, shortcut, this.list);
+		this.element.append(this.input, this.shortcut, this.list);
 
 		this.input.addEventListener('input', () => this.update());
 		this.input.addEventListener('keydown', (event) => this.onKey(event));
@@ -79,6 +80,15 @@ export class SearchBox {
 		this.input.value = query;
 	}
 
+	/**
+	 * Shows or hides the hint that `/` moves to the field.
+	 *
+	 * @param shown Whether the shortcut is on
+	 */
+	showShortcut(shown: boolean): void {
+		this.shortcut.hidden = !shown;
+	}
+
 	/** Moves focus to the field and selects its text. */
 	focus(): void {
 		this.input.focus();
@@ -86,13 +96,13 @@ export class SearchBox {
 	}
 
 	private onKey(event: KeyboardEvent): void {
-		const count = this.suggestions.length;
+		const count = this.list.hidden ? 0 : this.list.childElementCount;
 		if (event.key === 'ArrowDown' && count > 0) {
 			event.preventDefault();
 			this.setActive((this.activeIndex + 1) % count);
 		} else if (event.key === 'ArrowUp' && count > 0) {
 			event.preventDefault();
-			this.setActive((this.activeIndex - 1 + count) % count);
+			this.setActive((this.activeIndex <= 0 ? count : this.activeIndex) - 1);
 		} else if (event.key === 'Enter') {
 			event.preventDefault();
 			const chosen = this.suggestions[this.activeIndex];
@@ -123,7 +133,8 @@ export class SearchBox {
 			item.setAttribute('role', 'option');
 			item.setAttribute('aria-selected', 'false');
 			const link = pageLink('suggestion-link', node.uri);
-			link.tabIndex = -1;
+			// An option holds no link of its own; the app's click handler reads `data-uri`.
+			link.removeAttribute('href');
 			link.append(el('span', 'suggestion-title', node.title), el('span', 'suggestion-path', node.path));
 			item.append(link);
 			this.list.append(item);
@@ -131,6 +142,7 @@ export class SearchBox {
 
 		if (query) {
 			const item = el('li', 'suggestion suggestion-all', `Search all pages for “${query}”`);
+			item.id = `${OPTION_ID}${this.suggestions.length}`;
 			item.setAttribute('role', 'option');
 			item.setAttribute('aria-selected', 'false');
 			item.addEventListener('mousedown', (event) => {
@@ -152,6 +164,7 @@ export class SearchBox {
 		this.list.querySelectorAll('[role="option"]').forEach((option, i) => {
 			option.setAttribute('aria-selected', String(i === index));
 		});
+		this.list.children[index].scrollIntoView({ block: 'nearest' });
 		this.input.setAttribute('aria-activedescendant', `${OPTION_ID}${index}`);
 	}
 

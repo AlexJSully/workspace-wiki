@@ -441,7 +441,7 @@ export class WikiSiteManager implements vscode.Disposable {
 	 * Builds the site settings for a tab.
 	 *
 	 * @param webview The tab's webview, which converts workspace URIs to ones it may load
-	 * @returns The site name, theme, custom stylesheets, and the logo once it is found
+	 * @returns The site name, theme, custom stylesheets, search shortcut, and the logo once it is found
 	 */
 	siteInfo(webview: vscode.Webview): SiteInfo {
 		const { external } = this.workspace;
@@ -459,6 +459,7 @@ export class WikiSiteManager implements vscode.Disposable {
 				.map((path) => (root && typeof path === 'string' ? resolveSettingPath(root, path) : undefined))
 				.filter((uri): uri is vscode.Uri => uri !== undefined)
 				.map((uri) => webview.asWebviewUri(uri).toString()),
+			searchShortcut: config?.get('site.searchShortcut') !== false,
 			logoSrc: this.logo ? webview.asWebviewUri(this.logo).toString() : undefined,
 			...(external && {
 				external: { id: this.folders[0].uri.toString(), repository: external.repository },

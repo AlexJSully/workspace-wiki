@@ -3,7 +3,7 @@ import { TREES, file, fullTree } from '../../src/site/webview/harness/fixtures';
 
 const ARCHITECTURE = 'docs/architecture.md';
 const README_URI = 'file:///workspace-root/README.md';
-const SITE = { name: 'Atlas', theme: 'vscode' as const, customCss: [] };
+const SITE = { name: 'Atlas', theme: 'vscode' as const, customCss: [], searchShortcut: true };
 
 /** The first top-level entries of the fixture tree: the README, and the docs folder down to one page. */
 function firstBatch(): SiteNode[] {

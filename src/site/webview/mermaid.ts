@@ -32,12 +32,15 @@ let workshop: Promise<Workshop> | undefined;
  *
  * @param frame The frame, not yet in the page
  * @param parent The element to add it to
+ * @param still Whether to stop animations whatever the operating system asks for
  * @returns The frame's document, once it can be written to
  */
-async function openFrame(frame: HTMLIFrameElement, parent: HTMLElement): Promise<Document> {
+async function openFrame(frame: HTMLIFrameElement, parent: HTMLElement, still = false): Promise<Document> {
 	// The rules size a diagram to its frame, which has the diagram's own proportions.
-	frame.srcdoc =
-		'<!doctype html><style>body{margin:0;overflow:hidden}body>svg{display:block;width:100%;height:auto;max-width:none!important}</style>';
+	const size =
+		'body{margin:0;overflow:hidden}body>svg{display:block;width:100%;height:auto;max-width:none!important}';
+	const motion = `@media ${still ? 'all' : '(prefers-reduced-motion:reduce)'}{*{animation:none!important}}`;
+	frame.srcdoc = `<!doctype html><style>${size}${motion}</style>`;
 	await new Promise((resolve) => {
 		frame.addEventListener('load', resolve, { once: true });
 		parent.append(frame);
@@ -129,18 +132,23 @@ function fitToContent(svg: SVGSVGElement): void {
  * @param block The diagram's block
  * @param svg The drawing
  * @param name What to call the diagram when it has no title of its own
+ * @param still Whether to stop its animations
  * @returns The body of the frame
  */
-async function show(block: HTMLElement, svg: SVGSVGElement, name: string): Promise<HTMLElement> {
+async function show(block: HTMLElement, svg: SVGSVGElement, name: string, still: boolean): Promise<HTMLElement> {
 	const { width, height } = svg.viewBox.baseVal;
 	const frame = el('iframe');
 	frame.setAttribute('sandbox', 'allow-same-origin');
 	frame.title = svg.querySelector(':scope > title')?.textContent || name;
+	if (!svg.querySelector('a')) {
+		// A frame is a Tab stop even with nothing in it to use.
+		frame.tabIndex = -1;
+	}
 	frame.style.maxWidth = svg.style.maxWidth || `${width}px`;
 	frame.style.aspectRatio = `${width} / ${height}`;
 
 	block.replaceChildren();
-	const doc = await openFrame(frame, block);
+	const doc = await openFrame(frame, block, still);
 	doc.body.append(svg);
 	// Mermaid shows a node's tooltip in the document it draws in, which is hidden.
 	for (const node of svg.querySelectorAll('g[title]')) {
@@ -187,6 +195,8 @@ export interface MermaidOptions {
 	nonce: string | undefined;
 	/** Whether to use Mermaid's dark palette. */
 	dark: boolean;
+	/** Whether VS Code asks for no animation; the operating system's own setting always applies. */
+	still: boolean;
 	/** Receives the body of each diagram's frame, whose clicks do not reach the page. */
 	onDraw: (body: HTMLElement) => void;
 }
@@ -200,7 +210,7 @@ export interface MermaidOptions {
  * @param options What the page supplies
  * @returns Stops drawing the remaining diagrams; the caller calls it when the page is replaced
  */
-export function renderMermaid(container: HTMLElement, { src, nonce, dark, onDraw }: MermaidOptions): () => void {
+export function renderMermaid(container: HTMLElement, { src, nonce, dark, still, onDraw }: MermaidOptions): () => void {
 	const blocks = [...container.querySelectorAll<HTMLElement>('pre.mermaid')];
 	let cancelled = false;
 	if (blocks.length === 0 || !src) {
@@ -229,7 +239,7 @@ export function renderMermaid(container: HTMLElement, { src, nonce, dark, onDraw
 					if (cancelled) {
 						return;
 					}
-					onDraw(await show(block, svg, `Diagram ${index + 1}`));
+					onDraw(await show(block, svg, `Diagram ${index + 1}`, still));
 					block.classList.add('mermaid-rendered');
 				} catch (error) {
 					if (cancelled) {

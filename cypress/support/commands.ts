@@ -7,7 +7,7 @@ declare global {
 	namespace Cypress {
 		interface Chainable {
 			/**
-			 * Opens the harness with query parameters (`fixture`, `theme`, `vscode`, `customCss`, `logo`, `page`, `source`, `stream`).
+			 * Opens the harness with query parameters (`fixture`, `theme`, `vscode`, `customCss`, `logo`, `shortcut`, `page`, `source`, `stream`).
 			 *
 			 * @param _params Query parameters
 			 * @returns The chain

@@ -51,6 +51,26 @@ describe('Branding and themes', () => {
 			.and('have.css', 'background-color', 'rgb(0, 0, 0)');
 	});
 
+	it('follows VS Code into another colour theme while the site is open, redrawing its diagrams', () => {
+		cy.openSite({ theme: 'slate', page: 'docs/architecture.md' });
+		cy.diagram().find('.node rect').invoke('css', 'fill').as('darkFill', { type: 'static' });
+		cy.get(byTestId('main')).scrollTo(0, 300);
+
+		cy.get('body').invoke('attr', 'class', 'vscode-high-contrast-light vscode-high-contrast');
+		cy.get('.wiki')
+			.should('have.attr', 'data-wiki-theme', 'vscode')
+			.and('have.css', 'background-color', 'rgb(255, 255, 255)');
+		cy.get('@darkFill').then((darkFill) => {
+			cy.get('pre.mermaid.mermaid-rendered iframe', { timeout: 15000 }).should(($frame) => {
+				const node = ($frame[0] as HTMLIFrameElement).contentDocument?.querySelector('.node rect');
+				expect(node && getComputedStyle(node).fill)
+					.to.be.a('string')
+					.and.not.equal(darkFill);
+			});
+		});
+		cy.get(byTestId('main')).invoke('scrollTop').should('equal', 300);
+	});
+
 	it('loads a custom stylesheet after the theme, so its variables win', () => {
 		cy.openSite({ theme: 'paper', customCss: '1' });
 		cy.get('link[data-custom-css]').should('have.attr', 'href', 'http://localhost:5179/fixtures/custom.css');
@@ -64,7 +84,7 @@ describe('Branding and themes', () => {
 		cy.get('link[data-custom-css]').should('have.length', 1);
 		cy.hostSends({
 			type: 'init',
-			site: { name: 'Atlas', theme: 'slate', customCss: [] },
+			site: { name: 'Atlas', theme: 'slate', customCss: [], searchShortcut: true },
 			tree: [],
 			complete: true,
 		});

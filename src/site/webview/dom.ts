@@ -44,6 +44,22 @@ export function pageLink(className: string, uri: string, text?: string): HTMLAnc
 }
 
 /**
+ * Moves the keyboard focus to an element without scrolling to it, making it focusable if it is not. Does
+ * nothing while the reader is typing elsewhere in VS Code, since the site would take the focus from there.
+ *
+ * @param target The element
+ */
+export function moveFocus(target: HTMLElement): void {
+	if (!document.hasFocus()) {
+		return;
+	}
+	if (target.tabIndex < 0) {
+		target.tabIndex = -1;
+	}
+	target.focus({ preventScroll: true });
+}
+
+/**
  * Formats a count of pages.
  *
  * @param count How many

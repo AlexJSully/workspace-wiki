@@ -50,6 +50,8 @@ export interface MockWorkspaceConfig {
 	'site.customCss'?: unknown;
 	/** Workspace-relative logo for the Wiki Site. */
 	'site.logo'?: string;
+	/** Whether `/` moves to the Wiki Site's search field. Typed loosely, like `site.theme`. */
+	'site.searchShortcut'?: unknown;
 }
 
 /** File-system and search behaviour a mock workspace should present. */

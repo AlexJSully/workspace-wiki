@@ -51,6 +51,16 @@ describe('Navigation', () => {
 		cy.get(byTestId('page-title')).should('have.text', 'Atlas Docs');
 	});
 
+	it('leaves Alt+Arrow to the search field while typing', () => {
+		cy.openSite();
+		cy.contains(byTestId('nav-link'), 'Getting Started').click();
+		cy.get(byTestId('page-title')).should('have.text', 'Getting Started');
+		cy.clearPosted();
+		cy.get(byTestId('search-input')).type('two words{alt}{leftArrow}');
+		cy.get(byTestId('page-title')).should('have.text', 'Getting Started');
+		cy.hostReceived('navigate').should('have.length', 0);
+	});
+
 	it('opens on the page "Open in Wiki Site" names and expands its folder', () => {
 		cy.openSite({ page: 'src/doc.go' });
 		cy.get(byTestId('page-title')).should('have.text', 'Doc');

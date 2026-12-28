@@ -103,7 +103,10 @@ export class NavTree {
 		}
 
 		this.active.setAttribute('aria-current', 'page');
-		this.active.scrollIntoView({ block: 'nearest' });
+		// Scrolled by hand, since Chromium 138 starts the next Tab press from what `scrollIntoView` shows.
+		const view = this.nav.getBoundingClientRect();
+		const entry = this.active.getBoundingClientRect();
+		this.nav.scrollTop += Math.min(entry.top - view.top, 0) || Math.max(entry.bottom - view.bottom, 0);
 	}
 
 	/**

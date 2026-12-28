@@ -4,9 +4,10 @@
  * URL parameters choose what the fake host serves:
  * - `fixture`: `default`, `noReadme`, or `empty`
  * - `theme`: a site theme (`vscode`, `paper`, `slate`, `lagoon`)
- * - `vscode`: the VS Code theme kind the page pretends to have (`light`, `dark`, `hc`)
+ * - `vscode`: the VS Code theme kind the page pretends to have (`light`, `dark`, `hc`, `hcLight`)
  * - `customCss=1`: load the fixture user stylesheet
  * - `logo=0`: send no logo
+ * - `shortcut=0`: turn the `/` shortcut off, as the setting does
  * - `page`: a workspace-relative path to open on, as "Open in Wiki Site" does
  * - `source=repository`: pretend the site shows a GitHub repository, under the image policy it gets
  * - `stream=1`: start with no tree, and answer a search only with `searchPending`; the spec sends the rest
@@ -38,10 +39,14 @@ declare global {
 }
 
 const params = new URLSearchParams(location.search);
-const vscodeKind = params.get('vscode') ?? 'light';
-document.body.classList.add(
-	vscodeKind === 'dark' ? 'vscode-dark' : vscodeKind === 'hc' ? 'vscode-high-contrast' : 'vscode-light',
-);
+/** The classes VS Code puts on a webview's body for each theme kind. */
+const THEME_CLASSES: Record<string, string[]> = {
+	light: ['vscode-light'],
+	dark: ['vscode-dark'],
+	hc: ['vscode-high-contrast'],
+	hcLight: ['vscode-high-contrast-light', 'vscode-high-contrast'],
+};
+document.body.classList.add(...(THEME_CLASSES[params.get('vscode') ?? 'light'] ?? THEME_CLASSES.light));
 
 const tree = (TREES[params.get('fixture') ?? 'default'] ?? TREES.default)();
 const repository = params.get('source') === 'repository';
@@ -112,6 +117,7 @@ function handle(message: ViewToHost): void {
 					name: repository ? 'acme/docs@main' : 'Atlas',
 					theme,
 					customCss: params.get('customCss') === '1' ? [`${location.origin}/fixtures/custom.css`] : [],
+					searchShortcut: params.get('shortcut') !== '0',
 					...(params.get('logo') !== '0' &&
 						!repository && { logoSrc: `${location.origin}/fixtures/logo.svg` }),
 					...(repository && { external: { id: ROOT, repository } }),

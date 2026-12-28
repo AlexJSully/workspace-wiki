@@ -53,6 +53,18 @@ describe('Rendering', () => {
 			.should('have.text', 'export');
 	});
 
+	it('scrolls a long line of indented code on its own, not the page', () => {
+		cy.openSite();
+		const readme = pages('http://localhost:5179').get('file:///workspace-root/README.md')!;
+		cy.hostSends({ type: 'page', page: { ...readme, content: `# Indented\n\n    ${'long '.repeat(300)}\n` } });
+		cy.get(`${byTestId('page-body')} pre`).should(($pre) => {
+			expect($pre[0].scrollWidth).to.be.greaterThan($pre[0].clientWidth);
+		});
+		cy.get(byTestId('main')).should(($main) => {
+			expect($main[0].scrollWidth).to.equal($main[0].clientWidth);
+		});
+	});
+
 	it('draws Mermaid diagrams', () => {
 		cy.openSite({ page: 'docs/architecture.md' });
 		cy.diagram().find('svg').should('contain.text', 'Scanner').and('be.visible');

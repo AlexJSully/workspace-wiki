@@ -18,6 +18,20 @@ describe('Search', () => {
 		cy.get(byTestId('search-suggestions')).should('not.be.visible');
 	});
 
+	it('reaches every suggestion with the arrow keys, starting from the last with Up', () => {
+		cy.get(byTestId('search-input')).type('arch{upArrow}');
+		cy.get('.suggestion[aria-selected="true"]')
+			.should('have.length', 1)
+			.and('have.text', 'Search all pages for “arch”')
+			.invoke('attr', 'id')
+			.then((id) => cy.get(byTestId('search-input')).should('have.attr', 'aria-activedescendant', id));
+
+		cy.get(byTestId('search-input')).type('{downArrow}');
+		cy.get('.suggestion').first().should('have.attr', 'aria-selected', 'true');
+		cy.get(byTestId('search-input')).type('{upArrow}{enter}');
+		cy.get(byTestId('search-results')).should('contain.text', 'Results for “arch”');
+	});
+
 	it('searches every page on Enter and lists results with the matches marked', () => {
 		cy.get(byTestId('search-input')).type('scanner{enter}');
 		cy.hostReceived('search').should('deep.equal', [{ type: 'search', query: 'scanner' }]);
@@ -67,6 +81,15 @@ describe('Search', () => {
 		cy.get('.result-snippet mark').should('have.text', 'anything');
 		cy.get('.result-snippet b').should('not.exist');
 		cy.window().should((win) => expect(Reflect.get(win, '__xss')).to.equal(undefined));
+	});
+
+	it('ignores / and hides its hint when the setting turns the shortcut off, keeping Ctrl+K', () => {
+		cy.openSite({ shortcut: '0' });
+		cy.get('.search-shortcut').should('not.be.visible');
+		cy.get('body').type('/');
+		cy.get(byTestId('search-input')).should('not.have.focus');
+		cy.get('body').type('{ctrl}k');
+		cy.get(byTestId('search-input')).should('have.focus');
 	});
 
 	it('focuses search with / and Ctrl+K', () => {

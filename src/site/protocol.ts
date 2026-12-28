@@ -57,6 +57,8 @@ export interface SiteInfo {
 	theme: SiteTheme;
 	/** Webview-loadable URIs of user stylesheets, applied after the theme. */
 	customCss: string[];
+	/** Whether `/` moves to the search field; a reader who dictates or mistypes can turn it off. */
+	searchShortcut: boolean;
 	/** Set when the site shows a repository or folder other than the workspace. */
 	external?: {
 		/** Names this source in the context right-click commands receive. */

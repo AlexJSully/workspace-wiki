@@ -708,6 +708,20 @@ describe('WikiSiteManager.handleSave and refresh', () => {
 		]);
 	});
 
+	it.each([
+		{ description: 'unset', setting: undefined, expected: true },
+		{ description: 'on', setting: true, expected: true },
+		{ description: 'off', setting: false, expected: false },
+		{ description: 'not a boolean', setting: 'false', expected: true },
+	])('sends searchShortcut as $expected when the setting is $description', async ({ setting, expected }) => {
+		const { manager } = createSiteManager({ 'site.searchShortcut': setting });
+		manager.open();
+		panelAt().receive({ type: 'ready' });
+		await settle();
+
+		expect(sent(panelAt(), 'init')[0].site.searchShortcut).toBe(expected);
+	});
+
 	it('rescans and re-sends every tab its site on refresh', async () => {
 		const { manager, workspace } = createSiteManager();
 		const findFiles = jest.spyOn(workspace, 'findFiles');
@@ -917,6 +931,7 @@ describe('WikiSiteManager over an external source', () => {
 			name: 'acme/docs@main',
 			theme: 'paper',
 			customCss: [],
+			searchShortcut: true,
 			external: { id: REPOSITORY_ROOT, repository: true },
 		});
 		expect(panelAt().iconPath.light.path).toBe('/extension/media/icon-light.svg');

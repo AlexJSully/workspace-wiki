@@ -71,25 +71,26 @@ The harness reads URL parameters:
 | ----------- | ------------------------------------ | --------------------------------------------------- |
 | `fixture`   | `default`, `noReadme`, `empty`       | Which tree the fake host serves                     |
 | `theme`     | `vscode`, `paper`, `slate`, `lagoon` | The `workspaceWiki.site.theme` value                |
-| `vscode`    | `light`, `dark`, `hc`                | The VS Code theme kind the page pretends to have    |
+| `vscode`    | `light`, `dark`, `hc`, `hcLight`     | The VS Code theme kind the page pretends to have    |
 | `customCss` | `1`                                  | Loads a fixture user stylesheet                     |
 | `logo`      | `0`                                  | Sends no logo                                       |
+| `shortcut`  | `0`                                  | Turns the `/` shortcut off                          |
 | `page`      | A workspace-relative path            | Opens on that page, as **Open in Wiki Site** does   |
 | `stream`    | `1`                                  | No tree; a search gets only `searchPending`         |
 | `source`    | `repository`                         | Shows a repository, under its stricter image policy |
 
 Specs drive it through four commands: `cy.openSite(params)`, `cy.hostSends(message)` to play a host message, `cy.hostReceived(type)` to read what the webview posted (it retries with the assertions chained after it), and `cy.a11yCheck()` to run axe. `byTestId(id)` builds a `[data-testid]` selector.
 
-| Spec                                                               | Covers                                                                                |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
-| [`navigation.cy.ts`](../../cypress/e2e/navigation.cy.ts)           | Tree order, folders, breadcrumbs, history, landing page, narrow layouts               |
-| [`rendering.cy.ts`](../../cypress/e2e/rendering.cy.ts)             | Markdown, outline, code, Mermaid, images, HTML, binaries, sanitizing, live reload     |
-| [`links.cy.ts`](../../cypress/e2e/links.cy.ts)                     | Left, middle, Ctrl and double clicks, anchors, open buttons, right-click menu context |
-| [`search.cy.ts`](../../cypress/e2e/search.cy.ts)                   | Suggestions, results, highlighting, shortcuts                                         |
-| [`streaming.cy.ts`](../../cypress/e2e/streaming.cy.ts)             | Page before the tree, growing navigation, focus and scroll, early search              |
-| [`repository.cy.ts`](../../cypress/e2e/repository.cy.ts)           | A repository's tree and titles, media held until a click, links left to the host      |
-| [`branding-themes.cy.ts`](../../cypress/e2e/branding-themes.cy.ts) | Logo, name, the four themes, high contrast, custom stylesheets                        |
-| [`accessibility.cy.ts`](../../cypress/e2e/accessibility.cy.ts)     | axe on pages in every theme, search results, and the landing page                     |
+| Spec                                                               | Covers                                                                                  |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| [`navigation.cy.ts`](../../cypress/e2e/navigation.cy.ts)           | Tree order, folders, breadcrumbs, history, landing page, narrow layouts                 |
+| [`rendering.cy.ts`](../../cypress/e2e/rendering.cy.ts)             | Markdown, outline, code, Mermaid, images, HTML, binaries, sanitizing, live reload       |
+| [`links.cy.ts`](../../cypress/e2e/links.cy.ts)                     | Left, middle, Ctrl and double clicks, anchors, open buttons, right-click menu context   |
+| [`search.cy.ts`](../../cypress/e2e/search.cy.ts)                   | Suggestions, results, highlighting, shortcuts                                           |
+| [`streaming.cy.ts`](../../cypress/e2e/streaming.cy.ts)             | Page before the tree, growing navigation, focus and scroll, early search                |
+| [`repository.cy.ts`](../../cypress/e2e/repository.cy.ts)           | A repository's tree and titles, media held until a click, links left to the host        |
+| [`branding-themes.cy.ts`](../../cypress/e2e/branding-themes.cy.ts) | Logo, name, the four themes, high contrast, custom stylesheets                          |
+| [`accessibility.cy.ts`](../../cypress/e2e/accessibility.cy.ts)     | axe in every theme and width, focus, names, announcements, zoom, forced colours, motion |
 
 `cypress-axe` injects axe with `eval`, which the harness's policy forbids, so `cy.a11yCheck()` loads the `axe.min.js` the harness build copies beside the page instead.
 

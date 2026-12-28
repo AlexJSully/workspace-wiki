@@ -232,6 +232,10 @@ Image shown beside the workspace name in the site header and on its tab, relativ
 
 VS Code can only draw `.svg`, `.png`, `.jpg`, `.gif`, or `.webp` images on a tab, so an `.ico` appears in the header only, and the tab uses one of those images if the workspace has one. Without one, or when the workspace is not on a local or remote file system, as in VS Code for the Web, the tab shows the Workspace Wiki icon.
 
+#### `workspaceWiki.site.searchShortcut`
+
+Move to the site's search box when you press `/` (default: `true`). Turn it off if speech input or a stray key press triggers it. Ctrl+K, or Cmd+K on macOS, still works.
+
 #### `workspaceWiki.site.openOtherSources`
 
 Allow **Open Wiki Site for a Repository or Folder…** (default: `true`). The repository option reads from GitHub over the network. When `false`, the command is hidden, any repository or folder it opened closes, and every request is refused. It is a user setting, so a workspace cannot change it.

@@ -22,6 +22,7 @@ The site has an extension-host half and a webview half, joined by the messages i
 | [`webview/navTree.ts`](../../src/site/webview/navTree.ts)     | Webview        | The navigation tree, rebuilt as the tree grows and updated in place as pages change; the breadcrumbs    |
 | [`webview/searchBox.ts`](../../src/site/webview/searchBox.ts) | Webview        | The header search box and its title suggestions                                                         |
 | [`webview/toc.ts`](../../src/site/webview/toc.ts)             | Webview        | The "On this page" outline                                                                              |
+| [`webview/scrollers.ts`](../../src/site/webview/scrollers.ts) | Webview        | Makes the code blocks and tables that scroll sideways named Tab stops                                   |
 | [`webview/views.ts`](../../src/site/webview/views.ts)         | Webview        | The page body, the open buttons, and the landing, results, message, and loading views                   |
 | [`webview/render.ts`](../../src/site/webview/render.ts)       | Webview        | Renders Markdown with markdown-it, sanitizes with DOMPurify, highlights with highlight.js               |
 | [`webview/pageMedia.ts`](../../src/site/webview/pageMedia.ts) | Webview        | Placeholders, the warning bar, and the loaded images of another source's pages                          |
@@ -160,8 +161,8 @@ A document whose first element is an `<h1>` keeps it as the page title. Otherwis
 | Middle click an external link                     | Opens it in a new tab of VS Code's integrated browser (`workbench.action.browser.open`); where VS Code has no integrated browser, in the Simple Browser (`simpleBrowser.api.open`); where it has neither, the default browser |
 | Click a link to a workspace file outside the wiki | Opens the file in its editor                                                                                                                                                                                                  |
 | Right click a page or link                        | VS Code's menu with the commands below                                                                                                                                                                                        |
-| `/` or Ctrl/Cmd+K                                 | Focuses search                                                                                                                                                                                                                |
-| Alt+Left / Alt+Right                              | Back / forward                                                                                                                                                                                                                |
+| `/` or Ctrl/Cmd+K                                 | Focuses search; `workspaceWiki.site.searchShortcut` turns `/` off                                                                                                                                                             |
+| Alt+Left / Alt+Right                              | Back / forward, except while typing in the search box                                                                                                                                                                         |
 
 The right-click menu is contributed to `webview/context` in [`package.json`](../../package.json). Each element carries a `data-vscode-context` naming either a page (`webviewSection: "doc"`) or an external link (`webviewSection: "external"`):
 
@@ -169,6 +170,20 @@ The right-click menu is contributed to `webview/context` in [`package.json`](../
 - On an external link: **Open in Default Browser**, **Open in Integrated Browser**, **Copy Link Address**.
 
 A link written in a page carries its raw `href` and the page it is on, and the command resolves it with the same [`resolveDocLink`](../../src/site/links.ts) a click uses.
+
+## Accessibility
+
+The site targets [WCAG 2.2](https://www.w3.org/TR/WCAG22/) level AA. [`accessibility.cy.ts`](../../cypress/e2e/accessibility.cy.ts) holds a test for each behaviour below.
+
+- **Focus:** when what holds the focus is replaced, the focus moves to the title of what replaces it. A link to a heading moves it to that heading. [`moveFocus`](../../src/site/webview/dom.ts) does nothing while the reader is typing elsewhere in VS Code, so a save beside the site leaves the focus in the editor.
+- **Tab stops:** **Skip to content** is the first one. A code block or table is one only while it scrolls sideways, and a diagram only when it holds a link.
+- **Announcements:** one `role="status"` element says the page shown, the number of search results, and any error.
+- **Contrast:** the `vscode` theme mixes the text colour into muted text and into two syntax colours, because VS Code's light themes define those below 4.5:1.
+- **Zoom and narrow windows:** at 1100px and below, the outline moves above the page and stays closed until opened. At 760px and below, the navigation opens from a button.
+- **Display settings:** forced colours keep the marks for the current page, the selected suggestion, and external links. Reduced motion, from the operating system or from VS Code's `workbench.reduceMotion`, stops transitions and animated diagrams.
+- **Colour theme changes:** the site follows a VS Code theme change while it is open and draws the page's diagrams again when it switches between light and dark.
+
+Skipped heading levels and missing image descriptions in a document are shown as written.
 
 ## Links
 

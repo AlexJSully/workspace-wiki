@@ -1,11 +1,16 @@
-import { el } from './dom';
+import { el, moveFocus } from './dom';
+
+/** The width at which `site.css` moves the outline from beside the page to above it. */
+const NARROW = '(max-width: 1100px)';
 
 /**
  * The "On this page" outline: the page's second- and third-level headings, with the one at the top
- * of the reading area highlighted as the page scrolls.
+ * of the reading area highlighted as the page scrolls. Where the window is too narrow for it to sit
+ * beside the page, it is above the page and closed until opened.
  */
 export class Toc {
 	private observer: IntersectionObserver | undefined;
+	private readonly narrow = matchMedia(NARROW);
 
 	/**
 	 * @param aside The `<aside>` element to fill
@@ -14,7 +19,9 @@ export class Toc {
 	constructor(
 		private readonly aside: HTMLElement,
 		private readonly scrollRoot: HTMLElement,
-	) {}
+	) {
+		this.narrow.addEventListener('change', () => this.place());
+	}
 
 	/** Empties and hides the outline, and stops watching the previous page's headings. */
 	clear(): void {
@@ -47,8 +54,16 @@ export class Toc {
 			list.append(item);
 			links.set(target.id, link);
 		}
-		this.aside.append(el('h2', 'toc-heading', 'On this page'), list);
+		const summary = el('summary');
+		summary.append(el('h2', 'toc-heading', 'On this page'));
+		const details = el('details');
+		details.append(summary, list);
+		list.addEventListener('click', () => {
+			details.open = !this.narrow.matches;
+		});
+		this.aside.append(details);
 		this.aside.hidden = false;
+		this.place();
 
 		if (typeof IntersectionObserver === 'undefined') {
 			return;
@@ -70,12 +85,31 @@ export class Toc {
 				const link = active && links.get(active.id);
 				if (link && link !== highlighted) {
 					highlighted?.classList.remove('active');
+					highlighted?.removeAttribute('aria-current');
 					link.classList.add('active');
+					link.setAttribute('aria-current', 'location');
 					highlighted = link;
 				}
 			},
 			{ root: this.scrollRoot, rootMargin: '0px 0px -65% 0px' },
 		);
 		headings.forEach((target) => this.observer?.observe(target));
+	}
+
+	/** Puts the outline where the window has room for it, and in the same place in the Tab order. */
+	private place(): void {
+		const narrow = this.narrow.matches;
+		const held = this.aside.contains(document.activeElement);
+		// The outline moves rather than the page, whose scroll position and diagrams a move would lose.
+		this.scrollRoot[narrow ? 'before' : 'after'](this.aside);
+
+		const details = this.aside.querySelector('details');
+		if (details) {
+			details.open = !narrow;
+		}
+		const summary = this.aside.querySelector('summary');
+		if (held && summary) {
+			moveFocus(summary);
+		}
 	}
 }

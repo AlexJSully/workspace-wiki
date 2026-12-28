@@ -412,6 +412,11 @@
 					"default": "",
 					"description": "Image shown beside the workspace name in the Wiki Site header and used as its tab icon, as a path relative to the first workspace folder. Leave empty to use a favicon or logo found in the workspace. A tab can only show .svg, .png, .jpg, .gif or .webp images, so an .ico appears in the header only."
 				},
+				"workspaceWiki.site.searchShortcut": {
+					"type": "boolean",
+					"default": true,
+					"description": "Move to the search field when / is pressed in the Wiki Site. Turn it off if speech input or a stray key press triggers it; Ctrl+K or Cmd+K still works."
+				},
 				"workspaceWiki.site.openOtherSources": {
 					"type": "boolean",
 					"default": true,
