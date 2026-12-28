@@ -111,8 +111,8 @@ function webviewOptions(script, outdir) {
 
 /**
  * Writes `mermaid.js`, a script that holds the Mermaid bundle as text for the webview to run in a frame.
- * Its few characters outside ASCII are written as `\uXXXX`, since one of them makes the browser keep every
- * character of the text in two bytes.
+ * Its few characters outside ASCII are written as `\uXXXX`, since one above Latin-1 makes the browser keep
+ * every character of the text in two bytes.
  *
  * @param {string} outdir The folder to write it to
  * @returns {Promise<void>} Resolves once written

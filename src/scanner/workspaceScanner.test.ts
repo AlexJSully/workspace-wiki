@@ -65,7 +65,9 @@ describe('workspaceScanner', () => {
 			});
 
 			it('should handle findFiles returning undefined', async () => {
-				const result = await scanWorkspaceDocs(createMockWorkspace({}, { files: () => undefined as any }));
+				const workspace = { ...createMockWorkspace(), findFiles: async () => undefined as any };
+
+				const result = await scanWorkspaceDocs(workspace);
 
 				expect(result).toEqual([]);
 			});
@@ -90,8 +92,7 @@ describe('workspaceScanner', () => {
 				const result = await scanWorkspaceDocs(workspace);
 				const readmeFiles = result.filter((uri) => /README$/i.test(uri.path));
 
-				// Exactly three, not at least three: `**/README` and `**/readme` both return this set,
-				// so a lower bound would still pass with the deduplication removed.
+				// Exactly three, not at least three: `**/README` and `**/readme` both match each file.
 				expect(readmeFiles.map((uri) => uri.path)).toEqual([
 					'/project-root/README',
 					'/project-root/docs/README',
@@ -348,8 +349,9 @@ describe('workspaceScanner', () => {
 			it('should return a file matched by two patterns only once', async () => {
 				const guide = createMockUri('/workspace-root/docs/guide.md');
 				const workspace = createMockWorkspace(
-					{ supportedExtensions: ['md'], includeGlobs: ['*.md'], excludeGlobs: [] },
-					{ files: (pattern) => (pattern === '**/*.md' ? [guide] : []) },
+					{ supportedExtensions: ['md'], includeGlobs: ['docs/*.md'], excludeGlobs: [] },
+					// A pattern with a folder is searched on its own, so two searches return the file.
+					{ files: (pattern) => (['**/*.md', 'docs/*.md'].includes(pattern) ? [guide] : []) },
 				);
 
 				const result = await scanWorkspaceDocs(workspace);

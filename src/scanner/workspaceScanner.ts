@@ -98,7 +98,6 @@ export function buildPatterns(supportedExtensions: string[], includeGlobs: strin
 
 /**
  * Joins the patterns that name a file at any depth into one, since each search walks the whole workspace.
- * A pattern with a folder or other glob characters stays on its own, so a malformed one affects no other.
  * The group holds whole patterns, which `createListedWorkspace` splits however many there are.
  *
  * @param patterns The patterns from {@link buildPatterns}
@@ -177,18 +176,8 @@ export async function scanWorkspaceDocs(workspace: WorkspaceLike): Promise<vscod
 	// would render twice and collide in the provider's node map, where the last write wins.
 	const seen = new Set<string>();
 	const documents: vscode.Uri[] = [];
-	for (const [index, pattern] of patterns.entries()) {
-		let uris = found[index];
-
-		// For README (no extension), filter to only files named exactly 'README' (case-insensitive, no extension)
-		if (pattern === '**/README' || pattern === '**/readme') {
-			uris = uris.filter((uri: vscode.Uri) => {
-				const fileName = uri.path.split('/').pop() || '';
-				return /^readme$/i.test(fileName);
-			});
-		}
-
-		uris = uris.filter((uri: vscode.Uri) => {
+	for (const matches of found) {
+		const uris = matches.filter((uri: vscode.Uri) => {
 			// Measured from the file's own workspace folder, so the folders above it hide nothing.
 			const path = normalizePath(workspace.asRelativePath(uri, false));
 			const segments = path.split('/');

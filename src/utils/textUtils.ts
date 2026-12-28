@@ -33,24 +33,26 @@ const DASH = 0x2d;
  */
 function decodeFrontMatter(bytes: Uint8Array): string {
 	const isDelimiter = (at: number) => [at, at + 1, at + 2].every((index) => bytes[index] === DASH);
-	const hasByteOrderMark = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
-	if (!isDelimiter(hasByteOrderMark ? 3 : 0)) {
+	let start = 0;
+	// The decoder drops one byte order mark and FRONT_MATTER_BLOCK accepts another.
+	while (bytes[start] === 0xef && bytes[start + 1] === 0xbb && bytes[start + 2] === 0xbf) {
+		start += 3;
+	}
+	if (!isDelimiter(start)) {
 		return '';
 	}
 
 	// The search starts on the second line: the line feed after the opening delimiter does not also start
 	// the closing one.
-	let lineFeed = bytes.indexOf(LINE_FEED);
-	while (lineFeed !== -1) {
-		lineFeed = bytes.indexOf(LINE_FEED, lineFeed + 1);
-		if (lineFeed !== -1 && isDelimiter(lineFeed + 1)) {
-			const lineEnd = lineFeed + 4;
-			const next = bytes[lineEnd] === CARRIAGE_RETURN ? lineEnd + 1 : lineEnd;
-			if (lineEnd >= bytes.length || bytes[next] === LINE_FEED) {
-				return new TextDecoder().decode(bytes.subarray(0, next + 1));
-			}
+	const firstLineEnd = bytes.indexOf(LINE_FEED);
+	for (let at = bytes.indexOf(LINE_FEED, firstLineEnd + 1); at !== -1; at = bytes.indexOf(LINE_FEED, at + 1)) {
+		const lineEnd = at + 4;
+		const next = bytes[lineEnd] === CARRIAGE_RETURN ? lineEnd + 1 : lineEnd;
+		if (isDelimiter(at + 1) && (lineEnd >= bytes.length || bytes[next] === LINE_FEED)) {
+			return new TextDecoder().decode(bytes.subarray(0, next + 1));
 		}
 	}
+
 	return '';
 }
 

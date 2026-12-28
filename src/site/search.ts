@@ -6,13 +6,14 @@ import type { SearchResult } from './protocol';
 import { type SearchDoc, searchDocs, toPlainText } from './searchDocs';
 
 /**
- * Starts the search entry of a document.
+ * Starts the search entry of a document. A letter and its accent are joined into one character (NFC), as
+ * {@link searchDocs} does with the query, since a file may spell them as two.
  *
  * @param node The document's node
  * @returns Its identity and labels, with no text
  */
 function blankDoc(node: TreeNode): SearchDoc {
-	return { uri: node.uri.toString(), title: node.title, path: node.path, text: '' };
+	return { uri: node.uri.toString(), title: node.title.normalize('NFC'), path: node.path.normalize('NFC'), text: '' };
 }
 
 /** The text of every wiki document, read by {@link setFiles} and kept until its next call. */
@@ -98,7 +99,8 @@ export class SearchIndex {
 			// The whole file, not the first megabyte a page renders: a term near the end must still match.
 			const page = await loadPageContent(node.uri, this.readFile, { maxBytes: Infinity });
 			const raw = page.content ?? '';
-			doc.text = page.kind === 'markdown' || page.kind === 'html' ? toPlainText(raw) : raw;
+			const text = page.kind === 'markdown' || page.kind === 'html' ? toPlainText(raw) : raw;
+			doc.text = text.normalize('NFC');
 		} catch {
 			// An unreadable file stays findable by title and path, and the results say so.
 			doc.unread = true;

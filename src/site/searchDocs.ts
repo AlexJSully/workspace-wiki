@@ -4,7 +4,7 @@
  */
 import type { SearchResult } from './protocol';
 
-/** A document as search sees it: identity, labels, and plain text. */
+/** A document as search sees it: identity, labels, and plain text, with the labels and text in NFC. */
 export interface SearchDoc {
 	/** `uri.toString()` of the document. */
 	uri: string;
@@ -169,7 +169,7 @@ export function buildSnippet(text: string, terms: string[]): string {
  * @returns Ranked results with a snippet and the ranges to highlight in it; empty for a blank query
  */
 export function searchDocs(docs: SearchDoc[], query: string, limit: number = DEFAULT_LIMIT): SearchResult[] {
-	const terms = toLowerCase(query).split(/\s+/).filter(Boolean);
+	const terms = toLowerCase(query.normalize('NFC')).split(/\s+/).filter(Boolean);
 	if (terms.length === 0) {
 		return [];
 	}

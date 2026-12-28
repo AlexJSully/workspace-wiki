@@ -92,8 +92,8 @@ export function createMockWorkspace(config: MockWorkspaceConfig = {}, files: Moc
 	const resolveFiles = (pattern: vscode.GlobPattern, exclude?: vscode.GlobPattern | null): vscode.Uri[] => {
 		if (typeof files.files === 'function') {
 			const { files: search } = files;
-			const found = expandBraces(typeof pattern === 'string' ? pattern : pattern.pattern).flatMap(
-				(alternative) => search(alternative, exclude) ?? [],
+			const found = expandBraces(typeof pattern === 'string' ? pattern : pattern.pattern).flatMap((alternative) =>
+				search(alternative, exclude),
 			);
 			return [...new Map(found.map((uri) => [uri.toString(), uri])).values()];
 		}

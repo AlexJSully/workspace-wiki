@@ -137,6 +137,13 @@ import { Note } from './Note';
 				expectedDescription: null,
 			},
 			{
+				description: 'parse front matter behind two UTF-8 byte order marks',
+				fileName: 'test-two-boms.md',
+				content: '\uFEFF\uFEFF---\ntitle: "Two Marks"\n---\nContent.',
+				expectedTitle: 'Two Marks',
+				expectedDescription: null,
+			},
+			{
 				description: 'read a block that ends the file',
 				fileName: 'test-block-at-end.md',
 				content: '---\ntitle: "Whole File"\n---',
