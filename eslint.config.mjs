@@ -90,7 +90,7 @@ export default [
 		// The extension host runs in Node or a Web Worker, neither of which has a DOM. `tsconfig.json`
 		// carries the `DOM` lib for the webview, so the compiler cannot flag a DOM global here; this does.
 		files: ['src/**/*.ts'],
-		ignores: ['src/**/*.test.ts', 'src/test/**/*.ts', 'src/site/webview/**/*.ts'],
+		ignores: ['src/**/*.test.ts', 'src/test/**/*.ts', 'src/docsReader/webview/**/*.ts'],
 		rules: {
 			'no-restricted-globals': ['error', ...NODE_GLOBALS, ...DOM_GLOBALS, ...NETWORK_GLOBALS],
 		},

@@ -23,7 +23,7 @@ export interface OpenProgress {
 	report?: (message: string) => void;
 }
 
-/** A repository or folder the site can show. */
+/** A repository or folder the Docs Reader can show. */
 export interface ExternalSource extends ExternalSourceInfo {
 	/** The root every file's URI is under. */
 	root: vscode.Uri;
@@ -74,7 +74,7 @@ function notFound(uri: vscode.Uri): Error {
 }
 
 /**
- * Presents a source's listing as a workspace, so the scanner, the tree, and the site read it like any
+ * Presents a source's listing as a workspace, so the scanner, the tree, and the Docs Reader read it like any
  * other. Only listed files can be read, whatever a page asks for.
  *
  * @param source The source

@@ -1,4 +1,4 @@
-import { decodeSafely } from '@site/webview/helpers';
+import { decodeSafely } from '@docsReader/webview/helpers';
 
 /** A GitHub repository, or a folder of one, as the user named it. */
 export interface RepositorySpec {
@@ -137,7 +137,7 @@ export function parseRepository(input: string): RepositorySpec {
 }
 
 /**
- * Writes a repository the way {@link parseRepository} reads it, which is also how the site names it.
+ * Writes a repository the way {@link parseRepository} reads it, which is also how the Docs Reader names it.
  *
  * @param spec The repository
  * @returns `owner/name`, with `@ref` and `/folder` where it has them

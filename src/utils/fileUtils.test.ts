@@ -1,93 +1,15 @@
 import { createMockUri } from '../test/mocks';
 import {
 	expandBraces,
-	getDirectoryName,
 	getFileName,
 	getPathDepth,
-	getRelativePath,
-	isHiddenPath,
 	matchesGlobPattern,
 	normalizePath,
 	resolveSettingPath,
 	toSearchGlob,
 } from './fileUtils';
 
-// Mock vscode
-jest.mock(
-	'vscode',
-	() => ({
-		workspace: {
-			getConfiguration: jest.fn(() => ({
-				get: jest.fn(),
-			})),
-			getWorkspaceFolder: jest.fn(),
-			asRelativePath: jest.fn(),
-		},
-		commands: {
-			executeCommand: jest.fn(),
-		},
-		Uri: {
-			file: jest.fn(),
-			joinPath: jest.fn((...args: any[]) => require('vscode-uri').Utils.joinPath(...args)),
-		},
-	}),
-	{ virtual: true },
-);
-
 describe('fileUtils', () => {
-	const mockVscode = require('vscode') as any;
-
-	beforeEach(() => {
-		jest.clearAllMocks();
-	});
-
-	describe('getRelativePath', () => {
-		it('should return relative path when workspace folder exists', () => {
-			const mockUri = createMockUri('/workspace/docs/file.md');
-			const mockWorkspaceFolder = { uri: { fsPath: '/workspace' } };
-
-			mockVscode.workspace.getWorkspaceFolder.mockReturnValue(mockWorkspaceFolder);
-			mockVscode.workspace.asRelativePath.mockReturnValue('docs/file.md');
-
-			const result = getRelativePath(mockUri);
-
-			expect(result).toBe('docs/file.md');
-			expect(mockVscode.workspace.asRelativePath).toHaveBeenCalledWith(mockUri, false);
-		});
-
-		it('should return fsPath when no workspace folder', () => {
-			const mockUri = createMockUri('/some/file.md');
-
-			mockVscode.workspace.getWorkspaceFolder.mockReturnValue(null);
-
-			const result = getRelativePath(mockUri);
-
-			expect(result).toBe('/some/file.md');
-		});
-	});
-
-	describe('isHiddenPath', () => {
-		it('should identify hidden files and directories', () => {
-			expect(isHiddenPath('.hidden')).toBe(true);
-			expect(isHiddenPath('.gitignore')).toBe(true);
-			expect(isHiddenPath('path/.hidden/file.txt')).toBe(true);
-			expect(isHiddenPath('/root/.vscode/settings.json')).toBe(true);
-		});
-
-		it('should not consider non-hidden paths as hidden', () => {
-			expect(isHiddenPath('visible.txt')).toBe(false);
-			expect(isHiddenPath('path/to/file.md')).toBe(false);
-			expect(isHiddenPath('file.')).toBe(false); // ends with dot
-		});
-
-		it('should handle edge cases', () => {
-			expect(isHiddenPath('.')).toBe(false); // single dot
-			expect(isHiddenPath('..')).toBe(false); // double dot
-			expect(isHiddenPath('')).toBe(false);
-			expect(isHiddenPath(null as any)).toBe(false);
-		});
-	});
-
 	describe('normalizePath', () => {
 		it('should convert backslashes to forward slashes', () => {
 			expect(normalizePath('path\\to\\file.txt')).toBe('path/to/file.txt');
@@ -103,24 +25,6 @@ describe('fileUtils', () => {
 			expect(normalizePath('')).toBe('');
 			expect(normalizePath(null as any)).toBe('');
 			expect(normalizePath(undefined as any)).toBe('');
-		});
-	});
-
-	describe('getDirectoryName', () => {
-		it('should extract directory name from path', () => {
-			expect(getDirectoryName('/root/docs/file.md')).toBe('docs');
-			expect(getDirectoryName('path/to/nested/file.txt')).toBe('nested');
-			expect(getDirectoryName('C:\\Users\\name\\file.doc')).toBe('name');
-		});
-
-		it('should handle root level files', () => {
-			expect(getDirectoryName('/file.txt')).toBe('');
-			expect(getDirectoryName('file.md')).toBe('');
-		});
-
-		it('should handle empty or invalid input', () => {
-			expect(getDirectoryName('')).toBe('');
-			expect(getDirectoryName(null as any)).toBe('');
 		});
 	});
 

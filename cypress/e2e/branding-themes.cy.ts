@@ -1,6 +1,6 @@
 describe('Branding and themes', () => {
 	it('shows the workspace name and logo in the header', () => {
-		cy.openSite();
+		cy.openReader();
 		cy.get(byTestId('brand-name')).should('have.text', 'Atlas');
 		cy.get(byTestId('brand-logo'))
 			.should('have.attr', 'src', 'http://localhost:5179/fixtures/logo.svg')
@@ -8,14 +8,14 @@ describe('Branding and themes', () => {
 	});
 
 	it('shows only the name when there is no logo', () => {
-		cy.openSite({ logo: '0' });
+		cy.openReader({ logo: '0' });
 		cy.get(byTestId('brand-logo')).should('not.exist');
 		cy.get(byTestId('brand-name')).should('have.text', 'Atlas');
 	});
 
 	it('returns home from the name', () => {
 		// Start on a page other than the home page.
-		cy.openSite({ page: 'src/doc.go' });
+		cy.openReader({ page: 'src/doc.go' });
 		cy.get(byTestId('page-title')).should('have.text', 'Doc');
 
 		// Press the name in the header.
@@ -33,8 +33,8 @@ describe('Branding and themes', () => {
 
 	themes.forEach(({ theme, vscode, background }) => {
 		it(`applies the ${theme} theme over a ${vscode} VS Code theme`, () => {
-			// The site wears the theme.
-			cy.openSite({ theme, vscode });
+			// The Docs Reader wears the theme.
+			cy.openReader({ theme, vscode });
 			cy.get('.wiki')
 				.should('have.attr', 'data-wiki-theme', theme)
 				.and('have.css', 'background-color', background);
@@ -46,24 +46,24 @@ describe('Branding and themes', () => {
 	});
 
 	it('paints the lagoon header teal', () => {
-		cy.openSite({ theme: 'lagoon' });
+		cy.openReader({ theme: 'lagoon' });
 		cy.get('.wiki-header').should('have.css', 'background-color', 'rgb(47, 125, 115)');
 	});
 
 	it('keeps the VS Code colours under a high-contrast theme', () => {
-		cy.openSite({ theme: 'slate', vscode: 'hc' });
+		cy.openReader({ theme: 'slate', vscode: 'hc' });
 		cy.get('.wiki')
 			.should('have.attr', 'data-wiki-theme', 'vscode')
 			.and('have.css', 'background-color', 'rgb(0, 0, 0)');
 	});
 
-	it('follows VS Code into another colour theme while the site is open, redrawing its diagrams', () => {
+	it('follows VS Code into another colour theme while the Docs Reader is open, redrawing its diagrams', () => {
 		// Note the colour of a diagram in a dark theme, and scroll down the page.
-		cy.openSite({ theme: 'slate', page: 'docs/architecture.md' });
+		cy.openReader({ theme: 'slate', page: 'docs/architecture.md' });
 		cy.diagram().find('.node rect').invoke('css', 'fill').as('darkFill', { type: 'static' });
 		cy.get(byTestId('main')).scrollTo(0, 300);
 
-		// VS Code changes to a light high-contrast theme, whose colours the site takes on.
+		// VS Code changes to a light high-contrast theme, whose colours the Docs Reader takes on.
 		cy.get('body').invoke('attr', 'class', 'vscode-high-contrast-light vscode-high-contrast');
 		cy.get('.wiki')
 			.should('have.attr', 'data-wiki-theme', 'vscode')
@@ -85,7 +85,7 @@ describe('Branding and themes', () => {
 
 	it('keeps the focus and what is in view while it redraws a diagram for another colour theme', () => {
 		// Show a page with a tall diagram above a link.
-		cy.openSite();
+		cy.openReader();
 		cy.showMarkdown(
 			`# Atlas Docs\n\n\`\`\`mermaid\nflowchart TB\n  A --> B --> C --> D --> E --> F\n\`\`\`\n\n[Below](#below)\n\n${'Filler.\n\n'.repeat(60)}`,
 		);
@@ -112,7 +112,7 @@ describe('Branding and themes', () => {
 
 	it('keeps the focus on a diagram it redraws', () => {
 		// Show a diagram that holds a link, which makes it a Tab stop.
-		cy.openSite();
+		cy.openReader();
 		cy.showMarkdown(
 			'# Atlas Docs\n\n```mermaid\nflowchart LR\n  A --> B\n  click A href "https://example.com"\n```\n',
 		);
@@ -134,7 +134,7 @@ describe('Branding and themes', () => {
 
 	it('does not read a page’s loaded images again for another colour theme', () => {
 		// Load the images of a repository page, and wait for its diagram.
-		cy.openSite({ source: 'repository', page: 'docs/architecture.md' });
+		cy.openReader({ source: 'repository', page: 'docs/architecture.md' });
 		cy.get(byTestId('load-media')).click();
 		cy.get('img[alt="Data flow"]').should('exist');
 		cy.get<HTMLIFrameElement>('pre.mermaid.mermaid-rendered iframe', { timeout: 15000 }).then(([drawn]) => {
@@ -153,7 +153,7 @@ describe('Branding and themes', () => {
 
 	it('loads a custom stylesheet after the theme, so its variables win', () => {
 		// Load the stylesheet over a theme.
-		cy.openSite({ theme: 'paper', customCss: '1' });
+		cy.openReader({ theme: 'paper', customCss: '1' });
 		cy.get('link[data-custom-css]').should('have.attr', 'href', 'http://localhost:5179/fixtures/custom.css');
 
 		// Links have its accent colour.
@@ -164,13 +164,13 @@ describe('Branding and themes', () => {
 
 	it('replaces custom stylesheets when the settings change', () => {
 		// Start with a custom stylesheet.
-		cy.openSite({ customCss: '1' });
+		cy.openReader({ customCss: '1' });
 		cy.get('link[data-custom-css]').should('have.length', 1);
 
 		// The settings change to another theme and no stylesheet.
 		cy.hostSends({
 			type: 'init',
-			site: { name: 'Atlas', theme: 'slate', customCss: [], searchShortcut: true },
+			reader: { name: 'Atlas', theme: 'slate', customCss: [], searchShortcut: true },
 			tree: [],
 			complete: true,
 		});

@@ -85,7 +85,7 @@ async function listFolder(root: vscode.Uri, { signal, report }: OpenProgress = {
 }
 
 /**
- * Opens a folder as a source for the site.
+ * Opens a folder as a source for the Docs Reader.
  *
  * @param folder The folder
  * @param progress How the opening is followed

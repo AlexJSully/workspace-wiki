@@ -1,4 +1,4 @@
-import { flattenFiles } from '@site/webview/helpers';
+import { flattenFiles } from '@docsReader/webview/helpers';
 import type { TreeNode } from '@types';
 import { matchesGlobPattern } from '@utils';
 import * as vscode from 'vscode';

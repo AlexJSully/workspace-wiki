@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<!--
+			The same policy the extension sets, so a change that breaks under it fails here too, plus `blob:`,
+			which `source=repository` narrows images to, and scripts by address, as the specs add one.
+		-->
+		<meta
+			http-equiv="Content-Security-Policy"
+			content="default-src 'none'; img-src 'self' https: data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self' 'nonce-harness'"
+		/>
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<link rel="stylesheet" href="harness.css" />
+		<link rel="stylesheet" href="reader.css" />
+		<title>Workspace Wiki harness</title>
+	</head>
+	<body>
+		<div id="app" data-mermaid-src="mermaid.js"></div>
+		<script src="harness.js"></script>
+	</body>
+</html>

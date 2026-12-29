@@ -48,7 +48,7 @@ Discovery searches each folder with a `RelativePattern` and additionally reads `
 
 A `.gitignore` comes with the workspace, and a rule with many `**` takes long to match against a deep path, so two limits differ from git. A rule with more than three `**` is skipped, with a `[WorkspaceWiki]` warning in the console. Only the first 64 levels of a path are tested, so a deeper file is ignored only when one of those folders is.
 
-No index is built for a GitHub repository opened with [another source](./wiki-site.md#other-repositories-and-folders): its listing holds committed files, which `.gitignore` does not affect.
+No index is built for a GitHub repository opened with [another source](./docs-reader.md#other-repositories-and-folders): its listing holds committed files, which `.gitignore` does not affect.
 
 ## Depth Calculation
 

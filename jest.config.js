@@ -1,5 +1,5 @@
-/** The tests that need a browser page: the Wiki Site's webview, and the browser features added to jsdom for it. */
-const WEBVIEW_TESTS = ['<rootDir>/src/site/webview/**/*.test.ts', '<rootDir>/src/test/browserApis.test.ts'];
+/** The tests that need a browser page: the Docs Reader's webview, and the browser features added to jsdom for it. */
+const WEBVIEW_TESTS = ['<rootDir>/src/docsReader/webview/**/*.test.ts', '<rootDir>/src/test/browserApis.test.ts'];
 
 /** Settings both projects share. */
 const shared = {
@@ -23,8 +23,8 @@ const shared = {
 		'^@types$': '<rootDir>/src/types',
 		'^@scanner$': '<rootDir>/src/scanner',
 		'^@scanner/(.*)$': '<rootDir>/src/scanner/$1',
-		'^@site$': '<rootDir>/src/site',
-		'^@site/(.*)$': '<rootDir>/src/site/$1',
+		'^@docsReader$': '<rootDir>/src/docsReader',
+		'^@docsReader/(.*)$': '<rootDir>/src/docsReader/$1',
 		'^@sources$': '<rootDir>/src/sources',
 		'^@sources/(.*)$': '<rootDir>/src/sources/$1',
 		'^@controllers$': '<rootDir>/src/controllers',
@@ -48,7 +48,7 @@ module.exports = {
 			testMatch: ['<rootDir>/{src,scripts}/**/*.test.{ts,tsx}', '<rootDir>/*.test.ts'],
 			testPathIgnorePatterns: [
 				...shared.testPathIgnorePatterns,
-				'<rootDir>/src/site/webview/',
+				'<rootDir>/src/docsReader/webview/',
 				'<rootDir>/src/test/browserApis',
 			],
 			setupFilesAfterEnv: ['<rootDir>/src/test/setupTests.ts'],
@@ -62,7 +62,7 @@ module.exports = {
 			// The harness build does the same, since `vscode` is not a package that can be installed.
 			moduleNameMapper: {
 				...shared.moduleNameMapper,
-				'^vscode$': '<rootDir>/src/site/webview/harness/vscode.ts',
+				'^vscode$': '<rootDir>/src/docsReader/webview/harness/vscode.ts',
 			},
 			setupFilesAfterEnv: ['<rootDir>/src/test/browserApis.ts'],
 		},

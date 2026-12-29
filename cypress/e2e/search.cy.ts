@@ -2,7 +2,7 @@ const ROOT = 'file:///workspace-root';
 
 describe('Search', () => {
 	beforeEach(() => {
-		cy.openSite();
+		cy.openReader();
 		cy.get(byTestId('page-title')).should('have.text', 'Atlas Docs');
 	});
 
@@ -107,7 +107,7 @@ describe('Search', () => {
 
 	it('ignores / and hides its hint when the setting turns the shortcut off, keeping Ctrl+K', () => {
 		// Turn the shortcut off, which hides its hint.
-		cy.openSite({ shortcut: '0' });
+		cy.openReader({ shortcut: '0' });
 		cy.get('.search-shortcut').should('not.be.visible');
 
 		// The / key does nothing.

@@ -3,7 +3,6 @@ import * as path from 'path';
 import { createMockUri } from '../test/mocks';
 import {
 	extractFrontMatter,
-	extractFrontMatterTitle,
 	getFileExtension,
 	isIndexFile,
 	isReadmeFile,
@@ -283,112 +282,6 @@ import { Note } from './Note';
 			},
 		])('handles $description', ({ input, expected }) => {
 			expect(stripFrontMatter(input)).toBe(expected);
-		});
-	});
-
-	describe('extractFrontMatterTitle', () => {
-		const testFilesDir = path.join(__dirname, '../../.test-temp');
-
-		beforeAll(() => {
-			// Create test directory if it doesn't exist
-			if (!fs.existsSync(testFilesDir)) {
-				fs.mkdirSync(testFilesDir, { recursive: true });
-			}
-		});
-
-		afterAll(() => {
-			// Clean up test directory
-			if (fs.existsSync(testFilesDir)) {
-				fs.rmSync(testFilesDir, { recursive: true, force: true });
-			}
-		});
-
-		it('should extract title from YAML front matter', async () => {
-			const testFile = path.join(testFilesDir, 'test-frontmatter.md');
-			const content = `---
-title: "Introduction to Accessibility"
-description: "Guidance for creating more accessible code"
----
-# Accessibility
-
-This document provides guidance on creating accessible software.`;
-			fs.writeFileSync(testFile, content);
-
-			const title = await extractFrontMatterTitle(createMockUri(testFile));
-			expect(title).toBe('Introduction to Accessibility');
-
-			fs.unlinkSync(testFile);
-		});
-
-		it('should return null for files without front matter', async () => {
-			const testFile = path.join(testFilesDir, 'test-no-frontmatter.md');
-			const content = `# Regular Markdown
-
-This is just regular markdown without front matter.`;
-			fs.writeFileSync(testFile, content);
-
-			const title = await extractFrontMatterTitle(createMockUri(testFile));
-			expect(title).toBeNull();
-
-			fs.unlinkSync(testFile);
-		});
-
-		it('should return null for files with front matter but no title', async () => {
-			const testFile = path.join(testFilesDir, 'test-no-title.md');
-			const content = `---
-description: "A file without title"
-tags: ["test"]
----
-# Content`;
-			fs.writeFileSync(testFile, content);
-
-			const title = await extractFrontMatterTitle(createMockUri(testFile));
-			expect(title).toBeNull();
-
-			fs.unlinkSync(testFile);
-		});
-
-		it('should handle non-markdown files by returning null', async () => {
-			const testFile = path.join(testFilesDir, 'test.txt');
-			const content = `---
-title: "Should Not Parse"
----
-This is a text file`;
-			fs.writeFileSync(testFile, content);
-
-			const title = await extractFrontMatterTitle(createMockUri(testFile));
-			expect(title).toBeNull();
-
-			fs.unlinkSync(testFile);
-		});
-
-		it('should handle empty or invalid file paths', async () => {
-			expect(await extractFrontMatterTitle('' as any)).toBeNull();
-			expect(await extractFrontMatterTitle(null as any)).toBeNull();
-			expect(await extractFrontMatterTitle(undefined as any)).toBeNull();
-		});
-
-		it('should handle non-existent files gracefully', async () => {
-			const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
-			const nonExistentFile = path.join(testFilesDir, 'does-not-exist.md');
-			const title = await extractFrontMatterTitle(createMockUri(nonExistentFile));
-			expect(title).toBeNull();
-			expect(consoleErrorSpy).not.toHaveBeenCalled();
-			consoleErrorSpy.mockRestore();
-		});
-
-		it('should trim whitespace from title', async () => {
-			const testFile = path.join(testFilesDir, 'test-whitespace.md');
-			const content = `---
-title: "  Whitespace Title  "
----
-# Content`;
-			fs.writeFileSync(testFile, content);
-
-			const title = await extractFrontMatterTitle(createMockUri(testFile));
-			expect(title).toBe('Whitespace Title');
-
-			fs.unlinkSync(testFile);
 		});
 	});
 

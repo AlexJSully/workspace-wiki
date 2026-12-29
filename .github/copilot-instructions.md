@@ -54,7 +54,7 @@ This guide enables AI coding agents to be immediately productive in the Workspac
     - **Preview/Open Controller:** Handles user interactions, opens files in preview/editor modes.
     - **Settings Manager:** Reads extension config from `workspaceWiki` namespace.
     - **Sync Module:** Reveals active file in the tree.
-    - **Wiki Site:** Shows the same tree as a documentation site in a webview tab (`src/site/`), with search, rendering, and themes.
+    - **Docs Reader:** Shows the same tree and its rendered documents in a webview tab (`src/docsReader/`), with search and themes.
     - **Utilities:** Title normalization, mime-type detection.
 
 ## Developer Workflows
@@ -72,7 +72,7 @@ This guide enables AI coding agents to be immediately productive in the Workspac
 - Use `npm run test:jest` for Jest unit tests.
 - Use `npm run test:extension` for integration/e2e tests (via `vscode-test`).
 - Use `npm run watch-tests` for live test compilation.
-- Changes to the Wiki Site webview (`src/site/webview/`) also need Cypress specs in `cypress/e2e/`, run with `npm run test:cypress` against the harness in `src/site/webview/harness/`. See `docs/usage/testing.md`.
+- Changes to the Docs Reader webview (`src/docsReader/webview/`) also need Cypress specs in `cypress/e2e/`, run with `npm run test:cypress` against the harness in `src/docsReader/webview/harness/`. See `docs/usage/testing.md`.
 - Each webview module also has a unit test beside it, which Jest runs in jsdom. Use the stand-ins in `src/test/browserApis.ts` for browser features jsdom leaves out.
 - In an e2e test with more than one group of steps, put a one-sentence comment above each group that says what the reader or the host does, or what is checked and why.
 - Test files must match `**.test.ts` (unit) and `**.e2e.test.ts` (e2e) and sit beside the file they test (e.g. `src/utils/textUtils.test.ts`). The `src/test/` directory holds only shared testing utilities (`mocks.ts`, `setupTests.ts`).
@@ -113,7 +113,7 @@ This guide enables AI coding agents to be immediately productive in the Workspac
     - Group related test tables together (e.g., all edge cases, all valid inputs)
     - Add comments to explain complex test scenarios
     - For functions with optional parameters, create separate test tables
-- **Example from codebase**: See [src/utils/textUtils.test.ts](src/utils/textUtils.test.ts) for comprehensive examples of table-driven testing.
+- **Example from codebase**: See [src/utils/textUtils.test.ts](../src/utils/textUtils.test.ts) for comprehensive examples of table-driven testing.
 
 - **Lint:**
     - Use `npm run lint` (TypeScript ESLint config in `eslint.config.mjs`).
@@ -125,7 +125,7 @@ This guide enables AI coding agents to be immediately productive in the Workspac
 
 - **Ordering:** README at root is always top; folders display their own normalized name with any `index.md` shown as a child; alphabetical sorting elsewhere.
 - **TypeScript Config:** Use only the root `tsconfig.json`. Do not create per-purpose `tsconfig` files. The one exception is `cypress/tsconfig.json`, which extends the root config to add Cypress's types, since those clash with Jest's.
-- **Host vs. webview globals:** `tsconfig.json` includes the `DOM` lib for the Wiki Site webview, so ESLint, not the compiler, keeps DOM globals (`window`, `document`, ...) out of extension-host code. Only `src/site/webview/` may use them.
+- **Host vs. webview globals:** `tsconfig.json` includes the `DOM` lib for the Docs Reader webview, so ESLint, not the compiler, keeps DOM globals (`window`, `document`, ...) out of extension-host code. Only `src/docsReader/webview/` may use them.
 - **Supported File Types:** `.md`, `.markdown`, `.txt` by default; `.pdf`, `.html` opt-in via settings.
 - **Settings:** All config under `workspaceWiki` namespace (see design doc for full schema).
 - **Excludes:** Respects `excludeGlobs` and `.gitignore` for scanning.

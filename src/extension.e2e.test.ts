@@ -2,8 +2,8 @@
  * End-to-End Test Suite for Workspace Wiki Extension
  * Tests real user interaction flows and workflows.
  */
+import { DocsReaderManager } from '@docsReader/readerPanel';
 import { scanWorkspaceDocs } from '@scanner';
-import { WikiSiteManager } from '@site/sitePanel';
 import { openFolder } from '@sources/folderSource';
 import { openRepository } from '@sources/githubSource';
 import { type ExternalSource, type Listing, createListedWorkspace } from '@sources/listedWorkspace';
@@ -486,69 +486,70 @@ describe('User Workflow Integration E2E', () => {
 	});
 });
 
-describe('Wiki Site E2E', () => {
+describe('Docs Reader E2E', () => {
 	/**
-	 * Lists the open tabs showing the Wiki Site.
+	 * Lists the open tabs showing the Docs Reader.
 	 *
-	 * @returns The site tabs across every editor group
+	 * @returns The Docs Reader tabs across every editor group
 	 */
-	function siteTabs(): vscode.Tab[] {
+	function readerTabs(): vscode.Tab[] {
 		return vscode.window.tabGroups.all
 			.flatMap((group) => group.tabs)
 			.filter(
 				(tab) =>
-					tab.input instanceof vscode.TabInputWebview && tab.input.viewType.endsWith('workspaceWiki.site'),
+					tab.input instanceof vscode.TabInputWebview &&
+					tab.input.viewType.endsWith('workspaceWiki.docsReader'),
 			);
 	}
 
 	afterEach(async () => {
-		await vscode.window.tabGroups.close(siteTabs());
+		await vscode.window.tabGroups.close(readerTabs());
 	});
 
-	it('registers the site commands', async () => {
+	it('registers the Docs Reader commands', async () => {
 		const commands = await vscode.commands.getCommands(true);
 
 		for (const command of [
-			'workspace-wiki.openSite',
-			'workspace-wiki.openInSite',
-			'workspace-wiki.site.openInNewTab',
-			'workspace-wiki.site.openToSide',
-			'workspace-wiki.site.openOriginal',
-			'workspace-wiki.site.editSource',
-			'workspace-wiki.site.copyPath',
-			'workspace-wiki.site.openLinkExternal',
-			'workspace-wiki.site.openLinkIntegrated',
-			'workspace-wiki.site.copyLink',
+			'workspace-wiki.openDocsReader',
+			'workspace-wiki.openInDocsReader',
+			'workspace-wiki.docsReader.openInNewTab',
+			'workspace-wiki.docsReader.openToSide',
+			'workspace-wiki.docsReader.openOriginal',
+			'workspace-wiki.docsReader.editSource',
+			'workspace-wiki.docsReader.copyPath',
+			'workspace-wiki.docsReader.openLinkExternal',
+			'workspace-wiki.docsReader.openLinkIntegrated',
+			'workspace-wiki.docsReader.copyLink',
 		]) {
 			assert.ok(commands.includes(command), `Command ${command} should be registered`);
 		}
 	});
 
-	it('opens the Wiki Site in one tab, revealing it on a second call', async () => {
-		// Open the site once.
-		await vscode.commands.executeCommand('workspace-wiki.openSite');
-		await waitFor(siteTabs, (tabs) => tabs.length === 1);
+	it('opens the Docs Reader in one tab, revealing it on a second call', async () => {
+		// Open the Docs Reader once.
+		await vscode.commands.executeCommand('workspace-wiki.openDocsReader');
+		await waitFor(readerTabs, (tabs) => tabs.length === 1);
 
 		// Open it again.
-		await vscode.commands.executeCommand('workspace-wiki.openSite');
+		await vscode.commands.executeCommand('workspace-wiki.openDocsReader');
 
-		assert.strictEqual(siteTabs().length, 1, 'A second open should reveal the existing tab');
+		assert.strictEqual(readerTabs().length, 1, 'A second open should reveal the existing tab');
 	});
 
-	it('opens a page in the Wiki Site from a URI, and in a new tab from the context menu', async () => {
+	it('opens a page in the Docs Reader from a URI, and in a new tab from the context menu', async () => {
 		const [readme] = await vscode.workspace.findFiles('README.md', null, 1);
 		assert.ok(readme, 'Expected the example README');
 
 		// Open the page from the sidebar.
-		await vscode.commands.executeCommand('workspace-wiki.openInSite', readme);
-		await waitFor(siteTabs, (tabs) => tabs.length === 1);
+		await vscode.commands.executeCommand('workspace-wiki.openInDocsReader', readme);
+		await waitFor(readerTabs, (tabs) => tabs.length === 1);
 
-		// Open it again from the menu of the site, in a tab of its own.
-		await vscode.commands.executeCommand('workspace-wiki.site.openInNewTab', {
+		// Open it again from the menu of the Docs Reader, in a tab of its own.
+		await vscode.commands.executeCommand('workspace-wiki.docsReader.openInNewTab', {
 			webviewSection: 'doc',
 			uri: readme.toString(),
 		});
-		await waitFor(siteTabs, (tabs) => tabs.length === 2);
+		await waitFor(readerTabs, (tabs) => tabs.length === 2);
 	});
 
 	it('opens a nested page before the tree finishes loading', async () => {
@@ -574,12 +575,12 @@ describe('Wiki Site E2E', () => {
 			},
 		};
 		const source = new WikiTreeSource(slowWorkspace);
-		const manager = new WikiSiteManager(extension.extensionUri, slowWorkspace, source);
+		const manager = new DocsReaderManager(extension.extensionUri, slowWorkspace, source);
 
 		try {
 			manager.open(nested);
 			// The webview names its tab after a page once it has rendered it.
-			await waitFor(siteTabs, ([tab]) => tab?.label === 'Level One');
+			await waitFor(readerTabs, ([tab]) => tab?.label === 'Level One');
 			assert.strictEqual(source.complete, false, 'The page should be shown while the tree is loading');
 
 			// Let the searches finish, and the page stays as it was.
@@ -589,7 +590,7 @@ describe('Wiki Site E2E', () => {
 				(complete) => complete,
 			);
 			assert.ok(source.files.has(nested.toString()), 'The finished tree should hold the open page');
-			assert.strictEqual(siteTabs()[0]?.label, 'Level One', 'The page should still be shown');
+			assert.strictEqual(readerTabs()[0]?.label, 'Level One', 'The page should still be shown');
 		} finally {
 			release();
 			manager.dispose();
@@ -597,15 +598,15 @@ describe('Wiki Site E2E', () => {
 	});
 
 	/**
-	 * Opens the site for a source other than the workspace.
+	 * Opens the Docs Reader for a source other than the workspace.
 	 *
 	 * @param opened The source and its files
 	 * @returns The manager, for the test to dispose
 	 */
-	function openExternal(opened: { source: ExternalSource; listing: Listing }): WikiSiteManager {
+	function openExternal(opened: { source: ExternalSource; listing: Listing }): DocsReaderManager {
 		const extension = vscode.extensions.getExtension('alexjsully.workspace-wiki');
 		assert.ok(extension, 'Expected the extension to be installed');
-		const manager = new WikiSiteManager(
+		const manager = new DocsReaderManager(
 			extension.extensionUri,
 			createListedWorkspace(opened.source, opened.listing),
 		);
@@ -618,12 +619,12 @@ describe('Wiki Site E2E', () => {
 		const github = createFakeGithub({ files: { 'README.md': '# Home', 'docs/guide.md': '# Guide' } });
 		const realFetch = globalThis.fetch;
 		globalThis.fetch = github.fetch;
-		let manager: WikiSiteManager | undefined;
+		let manager: DocsReaderManager | undefined;
 		try {
 			manager = openExternal(await openRepository({ owner: 'acme', name: 'docs' }));
 
 			// The webview names its tab after a page once it has rendered it.
-			await waitFor(siteTabs, ([tab]) => tab?.label === 'README · acme/docs@main');
+			await waitFor(readerTabs, ([tab]) => tab?.label === 'README · acme/docs@main');
 
 			// GitHub was asked for the branch, the list of files, and one page.
 			assert.deepStrictEqual(
@@ -648,14 +649,14 @@ describe('Wiki Site E2E', () => {
 			vscode.Uri.joinPath(folder, 'README.md'),
 			new TextEncoder().encode('---\ntitle: Elsewhere\n---\n'),
 		);
-		let manager: WikiSiteManager | undefined;
+		let manager: DocsReaderManager | undefined;
 		try {
-			// Open that folder as a site.
+			// Open that folder in the Docs Reader.
 			assert.strictEqual(vscode.workspace.getWorkspaceFolder(folder), undefined);
 			manager = openExternal(await openFolder(folder));
 
 			// The tab is named after the page and the folder.
-			await waitFor(siteTabs, ([tab]) => tab?.label.startsWith('Elsewhere · workspace-wiki-') ?? false);
+			await waitFor(readerTabs, ([tab]) => tab?.label.startsWith('Elsewhere · workspace-wiki-') ?? false);
 		} finally {
 			manager?.dispose();
 			await vscode.workspace.fs.delete(folder, { recursive: true });
@@ -694,8 +695,8 @@ describe('Wiki Site E2E', () => {
 		const [readme] = await vscode.workspace.findFiles('README.md', null, 1);
 		assert.ok(readme, 'Expected the example README');
 
-		// Copy its path from the menu of the site.
-		await vscode.commands.executeCommand('workspace-wiki.site.copyPath', {
+		// Copy its path from the menu of the Docs Reader.
+		await vscode.commands.executeCommand('workspace-wiki.docsReader.copyPath', {
 			webviewSection: 'doc',
 			uri: readme.toString(),
 		});

@@ -9,7 +9,7 @@ function showDiagrams(diagrams: string[]): void {
 
 describe('Rendering', () => {
 	it('renders Markdown with its own H1 as the title, tables, and inline code', () => {
-		cy.openSite();
+		cy.openReader();
 
 		// The first heading becomes the title, once.
 		cy.get(byTestId('page')).should('have.attr', 'data-kind', 'markdown');
@@ -28,13 +28,13 @@ describe('Rendering', () => {
 	});
 
 	it('shows the front matter description under the title', () => {
-		cy.openSite({ page: 'getting-started.md' });
+		cy.openReader({ page: 'getting-started.md' });
 		cy.get('.page-lede').should('have.text', 'Install and first run');
 	});
 
 	it('builds "On this page" from the headings and follows its links', () => {
 		// The outline lists every heading, with the smaller ones indented.
-		cy.openSite({ page: 'docs/architecture.md' });
+		cy.openReader({ page: 'docs/architecture.md' });
 		cy.get(byTestId('toc'))
 			.should('be.visible')
 			.within(() => {
@@ -52,7 +52,7 @@ describe('Rendering', () => {
 	});
 
 	it('highlights fenced code by its language', () => {
-		cy.openSite({ page: 'docs/architecture.md' });
+		cy.openReader({ page: 'docs/architecture.md' });
 		cy.get(`${byTestId('page-body')} pre.code-block code.language-ts .hljs-keyword`)
 			.first()
 			.should('have.text', 'export');
@@ -60,7 +60,7 @@ describe('Rendering', () => {
 
 	it('scrolls a long line of indented code on its own, not the page', () => {
 		// Show code with a line wider than the page.
-		cy.openSite();
+		cy.openReader();
 		cy.showMarkdown(`# Indented\n\n    ${'long '.repeat(300)}\n`);
 
 		// The block scrolls sideways, and the page does not.
@@ -73,7 +73,7 @@ describe('Rendering', () => {
 	});
 
 	it('draws Mermaid diagrams', () => {
-		cy.openSite({ page: 'docs/architecture.md' });
+		cy.openReader({ page: 'docs/architecture.md' });
 
 		// The drawing holds the text of its source.
 		cy.diagram().find('svg').should('contain.text', 'Scanner').and('be.visible');
@@ -85,7 +85,7 @@ describe('Rendering', () => {
 
 	it('loads Mermaid as ASCII text, which takes half the memory of text with other characters', () => {
 		// Wait for Mermaid to load.
-		cy.openSite({ page: 'docs/architecture.md' });
+		cy.openReader({ page: 'docs/architecture.md' });
 		cy.get('pre.mermaid.mermaid-rendered', { timeout: 15000 }).should('exist');
 
 		// Its source is present and holds no other character.
@@ -116,7 +116,7 @@ describe('Rendering', () => {
 
 		// Watch for the images while the diagrams are drawn.
 		cy.intercept('https://leak.example/**', { statusCode: 204 }).as('leak');
-		cy.openSite();
+		cy.openReader();
 		showDiagrams(diagrams);
 
 		cy.get('pre.mermaid.mermaid-rendered', { timeout: 15000 }).should('have.length', diagrams.length);
@@ -140,7 +140,7 @@ describe('Rendering', () => {
 		};
 
 		// Draw the diagram.
-		cy.openSite();
+		cy.openReader();
 		showDiagrams([
 			`%%{init: ${JSON.stringify(config)}}%%\nflowchart LR\n  A["<b class='spoof' data-uri='file:///x'>Spoof</b>"]`,
 		]);
@@ -150,9 +150,9 @@ describe('Rendering', () => {
 		cy.diagram().find('.spoof').should('have.text', 'Spoof').and('not.have.attr', 'data-uri');
 	});
 
-	it('sends the clicks, shortcuts, and right-clicks made on a diagram to the site', () => {
+	it('sends the clicks, shortcuts, and right-clicks made on a diagram to the Docs Reader', () => {
 		// Show a diagram that holds a link.
-		cy.openSite();
+		cy.openReader();
 		showDiagrams(['flowchart LR\n  A[Scanner] --> B\n  click A href "https://example.com/scanner"']);
 		cy.document().then((doc) => doc.addEventListener('contextmenu', cy.stub().as('contextmenu')));
 
@@ -172,7 +172,7 @@ describe('Rendering', () => {
 	});
 
 	it('returns the focus to the page after a click on a diagram, since VS Code ignores keys pressed in its frame', () => {
-		cy.openSite();
+		cy.openReader();
 		showDiagrams(['flowchart LR\n  A[Scanner] --> B']);
 
 		cy.diagram().find('.node').first().click();
@@ -181,7 +181,7 @@ describe('Rendering', () => {
 
 	it('leaves copying text selected in a diagram to the browser', () => {
 		// Watch for the keys that reach the page from a diagram.
-		cy.openSite();
+		cy.openReader();
 		showDiagrams(['flowchart LR\n  A[Scanner] --> B']);
 		cy.document().then((doc) => doc.addEventListener('keydown', cy.stub().as('keydown')));
 
@@ -196,14 +196,14 @@ describe('Rendering', () => {
 	});
 
 	it('gives a diagram the tooltips it names', () => {
-		cy.openSite();
+		cy.openReader();
 		showDiagrams(['flowchart LR\n  A[Scanner] --> B\n  click A href "https://example.com" "Finds the files"']);
 
 		cy.diagram().find('g[title] > title').should('have.text', 'Finds the files');
 	});
 
 	it('shows the whole legend of a radar chart', () => {
-		cy.openSite();
+		cy.openReader();
 		showDiagrams(['radar-beta\n  axis A, B, C\n  curve a["A curve with quite a long name in the legend"]{1,2,3}']);
 
 		cy.diagram()
@@ -214,8 +214,8 @@ describe('Rendering', () => {
 			});
 	});
 
-	it('removes image maps, whose links would skip the site’s own checks', () => {
-		cy.openSite();
+	it('removes image maps, whose links would skip the Docs Reader’s own checks', () => {
+		cy.openReader();
 		const map = '<map name="m"><area shape="rect" coords="0,0,9,9" href="https://evil.example/"></map>';
 		cy.showMarkdown(`# Atlas Docs\n\n<p id="map">Map ${map}</p>\n`);
 
@@ -223,7 +223,7 @@ describe('Rendering', () => {
 	});
 
 	it('loads relative and root-relative images from the workspace', () => {
-		cy.openSite({ page: 'docs/architecture.md' });
+		cy.openReader({ page: 'docs/architecture.md' });
 
 		// A relative path is resolved from the folder of the page.
 		cy.get('img[alt="Data flow"]')
@@ -239,7 +239,7 @@ describe('Rendering', () => {
 	});
 
 	it('loads every srcset candidate of a responsive image from the workspace', () => {
-		cy.openSite({ page: 'docs/architecture.md' });
+		cy.openReader({ page: 'docs/architecture.md' });
 		const candidates =
 			'http://localhost:5179/fixtures/docs/images/diagram.svg 1x, http://localhost:5179/fixtures/docs/images/diagram.svg 2x';
 		cy.get('picture source').should('have.attr', 'srcset', candidates);
@@ -249,7 +249,7 @@ describe('Rendering', () => {
 	});
 
 	it('strips script, event handlers, and styles from Markdown', () => {
-		cy.openSite({ page: 'docs/architecture.md' });
+		cy.openReader({ page: 'docs/architecture.md' });
 
 		// Harmless HTML stays.
 		cy.get('#inline-html').should('contain.html', '<strong>HTML</strong>');
@@ -265,7 +265,7 @@ describe('Rendering', () => {
 	});
 
 	it('keeps no data attribute a document writes, so it cannot set what a right-click acts on', () => {
-		cy.openSite({ page: 'docs/architecture.md' });
+		cy.openReader({ page: 'docs/architecture.md' });
 		cy.get('#inline-html').should('not.have.attr', 'data-testid');
 		cy.get('#spoofed-context').should('have.text', 'Spoofed context');
 		cy.get('#spoofed-context').should('not.have.attr', 'data-vscode-context');
@@ -273,7 +273,7 @@ describe('Rendering', () => {
 	});
 
 	it('renders HTML files sanitized', () => {
-		cy.openSite({ page: 'docs/api.html' });
+		cy.openReader({ page: 'docs/api.html' });
 
 		// The file is shown as a page of its own kind.
 		cy.get(byTestId('page')).should('have.attr', 'data-kind', 'html').and('be.visible');
@@ -289,20 +289,20 @@ describe('Rendering', () => {
 	});
 
 	it('highlights source files', () => {
-		cy.openSite({ page: 'src/doc.go' });
+		cy.openReader({ page: 'src/doc.go' });
 		cy.get(byTestId('page')).should('have.attr', 'data-kind', 'code');
 		cy.get('pre.code-file code.language-go .hljs-keyword').first().should('have.text', 'package');
 	});
 
 	it('shows images inline', () => {
-		cy.openSite({ page: 'src/diagram.svg' });
+		cy.openReader({ page: 'src/diagram.svg' });
 		cy.get('.image-page img')
 			.should('have.attr', 'src', 'http://localhost:5179/fixtures/src/diagram.svg')
 			.and('have.attr', 'alt', 'Diagram');
 	});
 
 	it('offers to open a PDF in its own editor', () => {
-		cy.openSite({ page: 'src/manual.pdf' });
+		cy.openReader({ page: 'src/manual.pdf' });
 
 		// A note takes the place of the file, with a button to open it.
 		cy.get(byTestId('page')).should('have.attr', 'data-kind', 'binary');
@@ -314,19 +314,19 @@ describe('Rendering', () => {
 	});
 
 	it('offers to open files it cannot show', () => {
-		cy.openSite({ page: 'src/data.xlsx' });
+		cy.openReader({ page: 'src/data.xlsx' });
 		cy.get(byTestId('binary-note')).should('contain.text', 'can’t be shown here');
 		cy.get(byTestId('open-preview')).should('be.visible');
 	});
 
 	it('says when a long file was cut short', () => {
-		cy.openSite({ page: 'src/notes.txt' });
+		cy.openReader({ page: 'src/notes.txt' });
 		cy.get('.page-notice').should('contain.text', 'only its beginning is shown');
 	});
 
 	it('re-renders when the host sends a newer copy of the page', () => {
 		// Wait for the page as it was first read.
-		cy.openSite({ page: 'getting-started.md' });
+		cy.openReader({ page: 'getting-started.md' });
 		cy.get(byTestId('page-title')).should('have.text', 'Getting Started');
 
 		// The host sends the page again after a save.
@@ -360,7 +360,7 @@ describe('Rendering', () => {
 		});
 
 		// Scroll down a long page.
-		cy.openSite({ page: 'getting-started.md' });
+		cy.openReader({ page: 'getting-started.md' });
 		cy.get(byTestId('page-title')).should('have.text', 'Getting Started');
 		cy.hostSends(longPage('First copy.'));
 		cy.get(byTestId('page-body')).should('contain.text', 'First copy.');

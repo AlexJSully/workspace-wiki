@@ -1,5 +1,5 @@
+import { flattenFiles } from '@docsReader/webview/helpers';
 import { scanWorkspaceDocs } from '@scanner';
-import { flattenFiles } from '@site/webview/helpers';
 import type { TreeNode, WorkspaceLike } from '@types';
 import {
 	type FrontMatterData,
@@ -15,7 +15,7 @@ import { buildTree } from './buildTree';
 /**
  * Context key naming every file in the wiki, as an object keyed by `uri.toString()`. The Explorer and
  * editor-tab menus in `package.json` test `resource in workspaceWiki.indexedFiles` to offer
- * **Open in Wiki Site** only for those files.
+ * **Open in Docs Reader** only for those files.
  */
 export const INDEXED_FILES_CONTEXT = 'workspaceWiki.indexedFiles';
 
@@ -81,7 +81,7 @@ export async function readExternalFrontMatter(
  * then publishes its files as the {@link INDEXED_FILES_CONTEXT} context key when no newer call has
  * started. A source opened beside the workspace is not published, since the menus are the workspace's.
  *
- * The one route from settings to tree, so the sidebar and the wiki site cannot disagree on which
+ * The one route from settings to tree, so the sidebar and the Docs Reader cannot disagree on which
  * documents appear, their order, or their titles.
  *
  * @param workspace The workspace API used to discover and read documents

@@ -1,7 +1,7 @@
 /// <reference types="cypress" />
-import type { HostToView, PageData, ViewToHost } from '@site/protocol';
+import type { HostToView, PageData, ViewToHost } from '@docsReader/protocol';
 import 'cypress-axe';
-import { pages } from '../../src/site/webview/harness/fixtures';
+import { pages } from '../../src/docsReader/webview/harness/fixtures';
 
 declare global {
 	// eslint-disable-next-line no-unused-vars
@@ -13,7 +13,7 @@ declare global {
 			 * @param _params Query parameters
 			 * @returns The chain
 			 */
-			openSite(_params?: Record<string, string>): Chainable<void>;
+			openReader(_params?: Record<string, string>): Chainable<void>;
 			/**
 			 * Delivers a message to the webview as the extension host would.
 			 *
@@ -65,7 +65,7 @@ declare global {
 
 globalThis.byTestId = (id: string): string => `[data-testid="${id}"]`;
 
-Cypress.Commands.add('openSite', (params: Record<string, string> = {}) => {
+Cypress.Commands.add('openReader', (params: Record<string, string> = {}) => {
 	const query = new URLSearchParams(params).toString();
 	cy.visit(query ? `/?${query}` : '/');
 	cy.get('.wiki[data-state="ready"]');

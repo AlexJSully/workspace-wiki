@@ -7,7 +7,7 @@ const ARCHITECTURE = 'docs/architecture.md';
 
 /** Opens the harness as a repository, on a page. */
 function openRepository(page?: string): void {
-	cy.openSite({ source: 'repository', ...(page && { page }) });
+	cy.openReader({ source: 'repository', ...(page && { page }) });
 }
 
 describe('A repository', () => {
@@ -32,7 +32,7 @@ describe('A repository', () => {
 		// Follow a link in its README.
 		cy.contains('.page-body a', 'getting started guide').click();
 
-		// The page opens in the site and not in a browser.
+		// The page opens in the Docs Reader and not in a browser.
 		cy.get(byTestId('page-title')).should('have.text', 'Getting Started');
 		cy.hostReceived('openExternal').should('be.empty');
 	});
@@ -172,7 +172,7 @@ describe('The links of a repository', () => {
 		]);
 	});
 
-	it('cannot be written so that no address is shown, or so that the page covers the site', () => {
+	it('cannot be written so that no address is shown, or so that the page covers the Docs Reader', () => {
 		openRepository(ARCHITECTURE);
 
 		// An address in the older form of an SVG link is removed, and its text stays.

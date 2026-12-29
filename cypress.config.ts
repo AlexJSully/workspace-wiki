@@ -1,6 +1,6 @@
 import { defineConfig } from 'cypress';
 
-/** Configures Cypress end-to-end runs against the Wiki Site harness at localhost:5179. */
+/** Configures Cypress end-to-end runs against the Docs Reader harness at localhost:5179. */
 export default defineConfig({
 	e2e: {
 		// The harness serves the webview and its host standalone, outside VS Code.

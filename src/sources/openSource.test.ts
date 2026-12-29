@@ -4,8 +4,8 @@ import * as path from 'node:path';
 import type { ExtensionContext } from 'vscode';
 import { createFakeGithub } from '../test/github';
 import { createMockUri } from '../test/mocks';
-import { EXTENSION, panelAt, sent, settle } from '../test/site';
-import { ExternalSites } from './openSource';
+import { EXTENSION, panelAt, sent, settle } from '../test/reader';
+import { ExternalReaders } from './openSource';
 
 const vscode = require('vscode');
 
@@ -14,7 +14,7 @@ const FILES = { 'README.md': '# Home', 'docs/guide.md': '# Guide' };
 
 /** What the extension keeps between sessions. */
 let saved: Record<string, unknown>;
-let sites: ExternalSites;
+let readers: ExternalReaders;
 let github: ReturnType<typeof createFakeGithub>;
 const log = jest.fn();
 
@@ -26,7 +26,7 @@ beforeEach(() => {
 			saved[key] = value;
 		},
 	} as unknown as ExtensionContext['globalState'];
-	sites = new ExternalSites({ extensionUri: EXTENSION, globalState }, log);
+	readers = new ExternalReaders({ extensionUri: EXTENSION, globalState }, log);
 	github = createFakeGithub({ files: FILES });
 	jest.spyOn(globalThis, 'fetch').mockImplementation(github.fetch);
 });
@@ -46,19 +46,19 @@ async function openRepository(address = 'acme/docs'): Promise<void> {
 	choose('GitHub repository');
 	vscode.window.showInputBox.mockResolvedValueOnce(address);
 	vscode.window.showWarningMessage.mockResolvedValueOnce('Open');
-	await sites.open();
+	await readers.open();
 }
 
 /** Runs the command, choosing a folder in the dialog. */
 async function openFolder(uri: string): Promise<void> {
 	choose('Folder on disk');
 	vscode.window.showOpenDialog.mockResolvedValueOnce([createMockUri(uri)]);
-	await sites.open();
+	await readers.open();
 }
 
 /** Turns the setting that allows other sources off. */
 function turnOff(): void {
-	const get = (key: string, fallback?: unknown) => (key === 'site.openOtherSources' ? false : fallback);
+	const get = (key: string, fallback?: unknown) => (key === 'docsReader.openOtherSources' ? false : fallback);
 	vscode.workspace.getConfiguration.mockReturnValueOnce({ get });
 }
 
@@ -76,22 +76,22 @@ async function withSettings(settings: Record<string, unknown>, run: () => Promis
 	}
 }
 
-describe('ExternalSites.open', () => {
+describe('ExternalReaders.open', () => {
 	it('opens a repository in a tab named after it', async () => {
 		await openRepository();
 		panelAt().receive({ type: 'ready' });
 		await settle();
 
 		expect(vscode.window.createWebviewPanel.mock.calls[0][1]).toBe('acme/docs@main');
-		expect(sent(panelAt(), 'init')[0].site).toMatchObject({ external: { id: ROOT, repository: true } });
-		expect(sites.find(ROOT)?.openTabs).toHaveLength(1);
+		expect(sent(panelAt(), 'init')[0].reader).toMatchObject({ external: { id: ROOT, repository: true } });
+		expect(readers.find(ROOT)?.openTabs).toHaveLength(1);
 	});
 
 	it('asks GitHub nothing before the user agrees, naming the repository', async () => {
 		choose('GitHub repository');
 		vscode.window.showInputBox.mockResolvedValueOnce('https://github.com/acme/docs');
 
-		await sites.open();
+		await readers.open();
 
 		const [message, { modal, detail }] = vscode.window.showWarningMessage.mock.calls[0];
 		expect(message).toBe('Read acme/docs from GitHub?');
@@ -106,11 +106,27 @@ describe('ExternalSites.open', () => {
 	it('does nothing but say why while the setting is off', async () => {
 		turnOff();
 
-		await sites.open();
+		await readers.open();
 
-		expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(expect.stringContaining('turned off'));
+		expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(
+			'Opening the Docs Reader for other repositories and folders is turned off by the “Workspace Wiki › Docs Reader: Open Other Sources” setting.',
+		);
 		expect(vscode.window.showQuickPick).not.toHaveBeenCalled();
 		expect(github.requests).toEqual([]);
+	});
+
+	it('names the Docs Reader in the list, the address box, and the folder dialog', async () => {
+		choose('GitHub repository');
+		await readers.open();
+		choose('Folder on disk');
+		await readers.open();
+
+		expect(vscode.window.showQuickPick.mock.calls[0][1].title).toBe('Open Docs Reader for a Repository or Folder');
+		expect(vscode.window.showInputBox.mock.calls[0][0].title).toBe('Open Docs Reader for a Repository');
+		expect(vscode.window.showOpenDialog.mock.calls[0][0]).toMatchObject({
+			title: 'Open Docs Reader for a Folder',
+			openLabel: 'Open Docs Reader',
+		});
 	});
 
 	it('opens a folder without a request or a question', async () => {
@@ -221,7 +237,7 @@ describe('ExternalSites.open', () => {
 	it('opens and saves nothing when the setting is turned off meanwhile, and says why', async () => {
 		const settings: Record<string, unknown> = {};
 		vscode.workspace.fs.readDirectory.mockImplementationOnce(async () => {
-			settings['site.openOtherSources'] = false;
+			settings['docsReader.openOtherSources'] = false;
 			return [['README.md', vscode.FileType.File]];
 		});
 
@@ -252,7 +268,7 @@ describe('ExternalSites.open', () => {
 		{ value: 'file://server/share', problem: expect.stringContaining('Only a folder on this computer') },
 	])('checks "$value" as it is typed', async ({ value, problem }) => {
 		choose('GitHub repository');
-		await sites.open();
+		await readers.open();
 
 		const [{ validateInput }] = vscode.window.showInputBox.mock.calls[0];
 
@@ -272,7 +288,7 @@ describe('ExternalSites.open', () => {
 	});
 });
 
-describe('ExternalSites recent sources', () => {
+describe('ExternalReaders recent sources', () => {
 	it('keeps the last five opened, newest first, as plain names and folder addresses', async () => {
 		saved.recentSources = ['a/1@main', 'a/2@main', 'acme/docs@main', 'file:///x', 'a/4@main', 'a/5@main'];
 
@@ -285,17 +301,17 @@ describe('ExternalSites recent sources', () => {
 		saved.recentSources = ['acme/docs@main'];
 		choose('acme/docs@main');
 
-		await sites.open();
+		await readers.open();
 
 		expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
-		expect(sites.find(ROOT)).toBeDefined();
+		expect(readers.find(ROOT)).toBeDefined();
 	});
 
 	it('offers only saved entries that name a source', async () => {
 		saved.recentSources = [7, '../../x', 'vscode-vfs://github/a/b', 'https://user:pass@github.com/a/b', 'a/b@main'];
 		const labels = choose('nothing');
 
-		await sites.open();
+		await readers.open();
 
 		expect(labels).toEqual([
 			'$(repo) a/b@main',
@@ -309,39 +325,39 @@ describe('ExternalSites recent sources', () => {
 		saved.recentSources = ['a/b@main'];
 		choose('Clear recent sources');
 
-		await sites.open();
+		await readers.open();
 
 		expect(saved.recentSources).toBeUndefined();
 		expect(vscode.window.createWebviewPanel).not.toHaveBeenCalled();
 	});
 });
 
-describe('ExternalSites open sites', () => {
+describe('ExternalReaders open Docs Readers', () => {
 	it('forgets a source once its last tab closes', async () => {
 		await openRepository();
 
 		panelAt().dispose();
 
-		expect(sites.find(ROOT)).toBeUndefined();
+		expect(readers.find(ROOT)).toBeUndefined();
 	});
 
-	it('closes every site when disposed', async () => {
+	it('closes every Docs Reader when disposed', async () => {
 		await openRepository();
 
-		sites.dispose();
+		readers.dispose();
 
 		expect(panelAt().dispose).toHaveBeenCalledTimes(1);
-		expect(sites.find(ROOT)).toBeUndefined();
+		expect(readers.find(ROOT)).toBeUndefined();
 	});
 
-	it('closes every site when the setting is turned off', async () => {
+	it('closes every Docs Reader when the setting is turned off', async () => {
 		await openRepository();
 		turnOff();
 
-		sites.refresh(false);
+		readers.refresh(false);
 
 		expect(panelAt().dispose).toHaveBeenCalled();
-		expect(sites.find(ROOT)).toBeUndefined();
+		expect(readers.find(ROOT)).toBeUndefined();
 	});
 
 	test.each([
@@ -352,7 +368,7 @@ describe('ExternalSites open sites', () => {
 		await settle();
 		const asked = github.requests.length;
 
-		sites.refresh(relist);
+		readers.refresh(relist);
 		await settle();
 
 		expect(github.requests).toHaveLength(asked + requests);
@@ -372,7 +388,7 @@ describe('ExternalSites open sites', () => {
 			const asked = github.requests.length;
 
 			await withSettings(settings, async () => {
-				sites.refresh(false);
+				readers.refresh(false);
 				await settle();
 			});
 
@@ -391,7 +407,7 @@ describe('ExternalSites open sites', () => {
 			await settle();
 
 			fs.writeFileSync(page.fsPath, '# After');
-			await sites.handleSave(page);
+			await readers.handleSave(page);
 
 			expect(sent(panelAt(), 'page').map((message) => message.page.content)).toEqual(['# Before', '# After']);
 		} finally {
@@ -399,7 +415,7 @@ describe('ExternalSites open sites', () => {
 		}
 	});
 
-	it('sends GitHub only GET requests to its two hosts, with no credential, however the site is used', async () => {
+	it('sends GitHub only GET requests to its two hosts, with no credential, however the Docs Reader is used', async () => {
 		github = createFakeGithub({ files: { ...FILES, 'docs/a.png': 'png' } });
 		jest.spyOn(globalThis, 'fetch').mockImplementation(github.fetch);
 		await openRepository();

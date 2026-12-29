@@ -295,7 +295,7 @@ async function readRepository(
 }
 
 /**
- * Opens a public GitHub repository, or a folder of one, as a source for the site. Its files' URIs are
+ * Opens a public GitHub repository, or a folder of one, as a source for the Docs Reader. Its files' URIs are
  * their addresses on github.com, so nothing but this source can read them and a link to one is a web link.
  *
  * @param spec The repository

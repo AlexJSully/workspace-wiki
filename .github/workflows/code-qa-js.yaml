@@ -99,9 +99,9 @@ jobs:
       - name: Run web extension tests
         run: npm run test:web
 
-      # Drives the Wiki Site webview and its host in a standalone harness page, since
+      # Drives the Docs Reader webview and its host in a standalone harness page, since
       # Cypress cannot drive VS Code itself.
-      - name: Run Wiki Site webview tests
+      - name: Run Docs Reader webview tests
         run: xvfb-run -a npm run test:cypress
 
       - name: Upload Cypress screenshots
