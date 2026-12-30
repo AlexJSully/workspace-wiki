@@ -84,7 +84,7 @@ GitHub reads the second trigger from the default branch, so a change to it takes
 
 **One run at a time:** Each pull request has at most one active run. A new commit cancels it. Any other event waits for it to finish, and the newest waiting event replaces an older one.
 
-**Result:** Each run waits 20 seconds for the other workflows to register, then reads the workflow runs on the pull request's newest commit. It counts only the workflows defined in `.github/workflows/`.
+**Result:** Each run finds the pull request's newest commit, waits 20 seconds for its workflows to register, then reads their runs. It counts only the workflows defined in `.github/workflows/`.
 
 ```mermaid
 flowchart TD
