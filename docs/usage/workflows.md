@@ -1,6 +1,6 @@
 # CI/CD Workflows
 
-The project uses GitHub Actions for continuous integration and code quality assurance. The workflows are [`code-qa-js.yaml`](../../.github/workflows/code-qa-js.yaml) and [`code-qa-markdown.yaml`](../../.github/workflows/code-qa-markdown.yaml).
+The project uses GitHub Actions for continuous integration and code quality assurance. The workflows are [`code-qa-js.yaml`](../../.github/workflows/code-qa-js.yaml), [`code-qa-markdown.yaml`](../../.github/workflows/code-qa-markdown.yaml), and [`all-checks-green.yaml`](../../.github/workflows/all-checks-green.yaml), which combines the results of the others into one status.
 
 ## Available Workflows
 
@@ -69,9 +69,47 @@ The project uses GitHub Actions for continuous integration and code quality assu
 
 **Node.js Version:** 26.x
 
+### All Checks Green
+
+**File:** [`.github/workflows/all-checks-green.yaml`](../../.github/workflows/all-checks-green.yaml)
+
+**Purpose:** Posts one commit status, `All checks green`, on a pull request's head commit. A branch ruleset can require this one status instead of each workflow, because a workflow that its path filter skips does not block it.
+
+**Triggers:**
+
+- A pull request that is not a draft is opened, updated, reopened, or marked ready for review
+- Another workflow starts or completes on a pull request, including as a re-run
+
+GitHub reads the second trigger from the default branch, so a change to it takes effect after it is merged.
+
+**One run at a time:** Each pull request has at most one active run. A new commit cancels it. Any other event waits for it to finish, and the newest waiting event replaces an older one.
+
+**Result:** Each run waits 20 seconds for the other workflows to register, then reads the workflow runs on the pull request's newest commit. It counts only the workflows defined in `.github/workflows/`.
+
+```mermaid
+flowchart TD
+    accTitle: How the All checks green status is decided
+    accDescr: After a 20 second wait the workflow reads every other workflow run on the commit. If the runs cannot be read, the status is error. If any run failed or was cancelled, the status is failure. Otherwise, if any run is unfinished, the status is pending. Otherwise the status is success, including when no other workflow ran.
+    A[Wait 20 seconds] --> B{Runs readable?}
+    B -->|No| C[error]
+    B -->|Yes| D{Any run failed or cancelled?}
+    D -->|Yes| E[failure]
+    D -->|No| F{Any run unfinished?}
+    F -->|Yes| G[pending]
+    F -->|No| H[success]
+```
+
+A re-run sets the status back to `pending`, and its new result replaces the old one.
+
+**Not counted:** Pull request reviews, Copilot, checks and commit statuses from other apps, and workflow runs that are waiting for a person's approval. A fork's pull request can therefore be `success` before a maintainer allows its workflows to run.
+
+**Requiring it:** In the branch ruleset, require the status `All checks green` with GitHub Actions as its source. Do not require the job `Evaluate checks`, which succeeds even when it posts a `failure` status.
+
+**Forks:** A pull request from a fork gets its status when another workflow completes. If no other workflow runs, no status is posted, and a required status then needs a ruleset bypass to merge.
+
 ## Workflow Integration
 
-Both workflows work together to ensure:
+The two quality assurance workflows work together to ensure:
 
 1. **Code Quality:** All TypeScript code meets style guidelines and passes tests
 2. **Documentation Quality:** All markdown documentation is properly formatted
@@ -102,21 +140,31 @@ npm run package           # Production extension bundle
 
 ### Permissions
 
-Both workflows use minimal permissions:
+The two quality assurance workflows use minimal permissions:
 
 - `contents: read` - Read repository contents only
 
+All Checks Green does not check out the repository. It uses:
+
+- `actions: read` - Read workflow runs
+- `pull-requests: read` - Find the pull request's newest commit
+- `statuses: write` - Post its commit status
+
 ### Strategy
+
+The two quality assurance workflows use:
 
 - **Operating System:** Ubuntu Latest (Linux)
 - **Node.js Version:** 26.x (configured through a matrix with one entry)
 - **Dependency Caching:** Automatic npm cache management
 
+All Checks Green runs on `ubuntu-slim`, a single-CPU runner.
+
 ### Performance Optimizations
 
-- **Path-based Triggers:** Workflows only run when relevant files change
+- **Path-based Triggers:** The two quality assurance workflows only run when relevant files change
 - **Dependency Caching:** npm dependencies are cached between runs
-- **Parallel Execution:** The two workflows run concurrently when a change triggers both
+- **Parallel Execution:** The two quality assurance workflows run concurrently when a change triggers both
 
 ## Best Practices
 
